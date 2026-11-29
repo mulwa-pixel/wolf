@@ -1,0 +1,17 @@
+{
+ "name": "deriv-v3-analyzer",
+ "private": true,
+ "version": "1.0.0",
+ "type": "module",
+ "scripts": {
+  "dev": "vite",
+  "build": "vite build",
+  "sync": "node scripts/sync.mjs"
+ },
+ "dependencies": {
+  "lightweight-charts": "4.2.0"
+ },
+ "devDependencies": {
+  "vite": "5.4.10"
+ }
+}

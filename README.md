@@ -1,0 +1,47 @@
+# Deriv V3 Analyzer (Volatility 75 1s)
+
+## Run it (no experience needed)
+1. Install **Node.js LTS** from https://nodejs.org (click the big LTS button, keep clicking Next).
+2. Install **VS Code** from https://code.visualstudio.com
+3. Unzip this folder. In VS Code: **File > Open Folder** and pick `deriv-v3-analyzer`.
+4. Open a terminal: **Terminal > New Terminal**.
+5. Type `npm install` and press Enter. Wait until it finishes (1-2 minutes, once only).
+6. Type `npm run dev` and press Enter.
+7. Open the address it prints (usually http://localhost:5173) in Chrome.
+
+Stop it with Ctrl+C in the terminal.
+
+## Files
+- `src/data.js` – gets 5M, 15M, 1H candles from Deriv
+- `src/indicators.js` – EMA, RSI, ATR, ADX, swing points
+- `src/strategy.js` – the V3 rules, checklist and backtest (change settings in `CFG`)
+- `src/main.js` – chart, checklist panel, results
+
+## Using the tools
+- Click the chart to add an orange S/R line (saved per market). "Clear S/R" removes them.
+- Settings: change V3 numbers, press Apply (saved in your browser). Reset restores the document's values.
+- Telegram: create a bot with @BotFather, paste its token and your chat ID, press "Send test".
+- Journal: live signals are saved while the page is open; results fill in after expiry. Download CSV anytime.
+
+## Demo bot (demo accounts only)
+1. Log in at https://developers.deriv.com, register an app of type **PAT**, and create a token with the trade scope.
+2. Paste the token and your App ID. Press **Find account ID** and copy your DEMO account id from the reply.
+3. Press **Test Rise** and **Test Fall** once each, and check on Deriv that the direction matches. If Rise shows as Fall, switch "Rise contract type".
+4. Only then tick **Auto-trade signals**. The page must stay open. Restart `npm run dev` after updating (new vite.config.js).
+
+# Part 2 – Put it online (GitHub -> Netlify -> Supabase)
+
+## A. Website (GitHub + Netlify)
+1. Create an empty repo on github.com (no README). In the project terminal: `git init`, `git add .`, `git commit -m "v3"`, then the 3 commands GitHub shows (`git remote add origin ...`, `git branch -M main`, `git push -u origin main`).
+2. On netlify.com: Add new site > Import from Git > pick the repo. Settings are read from `netlify.toml`. Click Deploy.
+3. Open the Netlify link on your phone, then browser menu > **Add to Home screen**. It now opens like an app and re-checks when internet returns.
+
+## B. Alerts while the page is closed (Supabase)
+1. supabase.com > your project > SQL Editor: paste **Part A** of `supabase/schema.sql` and Run.
+2. In the project terminal: `npx supabase login`, then `npx supabase link --project-ref YOUR-REF` (the ref is in your project URL).
+3. `npx supabase secrets set TG_TOKEN=your-bot-token TG_CHAT=your-chat-id`
+4. `npx supabase functions deploy scan`
+5. SQL Editor: edit **Part B** (project URL and anon key from Project Settings > API) and Run. It now scans every 5 minutes and sends Telegram.
+6. In the app, open "Cloud signals" and paste the same URL and anon key to see them.
+
+After changing `src/strategy.js`, run `npm run sync` and redeploy the function (cloud uses default settings, not your browser Settings panel).

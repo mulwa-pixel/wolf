@@ -1,0 +1,136 @@
+import { createChart } from "lightweight-charts";
+import { fetchAll } from "./data.js";
+import { initBot, trade } from "./bot.js";
+import { CFG, prepare, evaluate, backtest } from "./strategy.js";
+
+const $ = id => document.getElementById(id);
+const ls = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const sv = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const sym = () => $("sym").value;
+Object.assign(CFG, ls("cfg", {}));
+
+const th = { autoSize: true, layout: { background: { color: "#0f1419" }, textColor: "#d1d4dc" },
+  grid: { vertLines: { color: "#1c2530" }, horzLines: { color: "#1c2530" } },
+  timeScale: { timeVisible: true, borderColor: "#33404f" }, rightPriceScale: { borderColor: "#33404f" } };
+const main = createChart($("main"), th), rs = createChart($("rsi"), th);
+const cs = main.addCandlestickSeries();
+const l10 = main.addLineSeries({ color: "#f0b90b", lineWidth: 1, priceLineVisible: false });
+const l20 = main.addLineSeries({ color: "#3b9cff", lineWidth: 2, priceLineVisible: false });
+const rl = rs.addLineSeries({ color: "#e0e0e0", priceLineVisible: false });
+[70, 50, 30].forEach(p => rl.createPriceLine({ price: p, color: "#556", lineStyle: 2, lineWidth: 1 }));
+let busy = false, first = true, liveC = null, liveWs = null;
+const sync = (a, b) => a.timeScale().subscribeVisibleLogicalRangeChange(r => {
+  if (busy || !r) return; busy = true; b.timeScale().setVisibleLogicalRange(r); busy = false; });
+sync(main, rs); sync(rs, main);
+const line = (c, v) => c.map((x, i) => isNaN(v[i]) ? null : { time: x.time, value: v[i] }).filter(Boolean);
+
+// ---- timezone ----
+$("tz").value = ls("tz", "Africa/Nairobi");
+function applyTZ() {
+  const z = $("tz").value; sv("tz", z);
+  const f = (t, o) => new Intl.DateTimeFormat("en-GB", { timeZone: z, ...o }).format(new Date(t * 1000));
+  const o = { localization: { timeFormatter: t => f(t, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) },
+    timeScale: { tickMarkFormatter: t => f(t, { hour: "2-digit", minute: "2-digit" }) } };
+  main.applyOptions(o); rs.applyOptions(o);
+}
+$("tz").onchange = applyTZ; applyTZ();
+
+// ---- drawn support/resistance (click chart to add) ----
+let lines = [];
+const drawSR = () => { lines.forEach(l => cs.removePriceLine(l));
+  lines = ls("sr_" + sym(), []).map(p => cs.createPriceLine({ price: p, color: "#ff9800", lineWidth: 1, axisLabelVisible: true, title: "S/R" })); };
+main.subscribeClick(p => { if (!p.point) return; const pr = cs.coordinateToPrice(p.point.y); if (pr == null) return;
+  sv("sr_" + sym(), [...ls("sr_" + sym(), []), +pr.toFixed(2)]); drawSR(); });
+$("clr").onclick = () => { sv("sr_" + sym(), []); drawSR(); };
+
+// ---- settings ----
+const FIELDS = [["adxMin", "ADX minimum"], ["touchATR", "EMA touch ×ATR"], ["bodyATR", "Max body ×ATR"], ["distATR", "Max distance ×ATR"],
+  ["room", "Room ×ATR(15M)"], ["zoneW", "Zone width ×ATR"], ["win", "Trigger window (candles)"], ["K", "Swing size (candles)"],
+  ["maxTrades", "Trades per day"], ["maxLoss", "Loss stop per day"]];
+$("sf").innerHTML = FIELDS.map(([k, l]) => `<div class="row"><span>${l}</span><input id="f_${k}" type="number" step="any" value="${CFG[k]}"></div>`).join("");
+$("ap").onclick = () => { FIELDS.forEach(([k]) => CFG[k] = +$("f_" + k).value);
+  sv("cfg", Object.fromEntries(FIELDS.map(([k]) => [k, CFG[k]]))); run(); };
+$("rst").onclick = () => { localStorage.removeItem("cfg"); location.reload(); };
+
+// ---- Telegram ----
+$("tok").value = ls("tok", ""); $("chat").value = ls("chat", "");
+$("tok").onchange = () => sv("tok", $("tok").value.trim()); $("chat").onchange = () => sv("chat", $("chat").value.trim());
+async function tg(text) {
+  const t = ls("tok", ""), c = ls("chat", ""); if (!t || !c) return;
+  try { await fetch(`https://api.telegram.org/bot${t}/sendMessage`, { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: c, text }) }); } catch (_) {}
+}
+$("tgt").onclick = () => tg("Test alert from Deriv V3 Analyzer");
+
+// ---- journal (saved in this browser) ----
+let J = ls("j3", []);
+function journal(r, c) {
+  const i = c.length - 1;
+  if (r && r.signal && !J.some(x => x.t === c[i].time && x.s === sym())) {
+    J.push({ t: c[i].time, s: sym(), d: r.dir, e: c[i].close, res: null });
+    if (ls("bauto", false)) { const day = Math.floor(c[i].time / 86400), td = J.filter(x => x.b && Math.floor(x.t / 86400) === day);
+      if (td.length < CFG.maxTrades && td.filter(x => x.res === "L").length < CFG.maxLoss) { J[J.length - 1].b = true; trade(r.dir); } }
+    tg(`${r.dir > 0 ? "RISE" : "FALL"} signal ${sym()} @ ${c[i].close}. Check payout/expiry/limits, then trade manually (demo).`);
+  }
+  J.forEach(x => { if (x.res || x.s !== sym()) return; const k = c.findIndex(q => q.time === x.t);
+    if (k >= 0 && k + CFG.exp < c.length) { const o = c[k + CFG.exp].close; x.res = (x.d > 0 ? o > x.e : o < x.e) ? "W" : "L"; } });
+  sv("j3", J);
+  $("jr").innerHTML = J.slice(-10).reverse().map(x => `<div class="row"><span>${new Date(x.t * 1000).toISOString().slice(5, 16)} ${x.s} ${x.d > 0 ? "Rise" : "Fall"}</span><span>${x.res || "…"}</span></div>`).join("") || '<p class="m">No live signals yet. Keep the page open.</p>';
+}
+$("csv").onclick = () => { const t = "time_utc,symbol,direction,entry,result\n" + J.map(x =>
+  [new Date(x.t * 1000).toISOString(), x.s, x.d > 0 ? "Rise" : "Fall", x.e, x.res || ""].join(",")).join("\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([t], { type: "text/csv" })); a.download = "journal.csv"; a.click(); };
+
+// ---- cloud signals (written by the Supabase function, works even when this page is closed) ----
+$("sbu").value = ls("sbu", ""); $("sbk").value = ls("sbk", "");
+$("sbu").onchange = () => { sv("sbu", $("sbu").value.trim().replace(/\/$/, "")); cloud(); };
+$("sbk").onchange = () => { sv("sbk", $("sbk").value.trim()); cloud(); };
+async function cloud() {
+  const u = ls("sbu", ""), k = ls("sbk", ""); if (!u || !k) return;
+  try { const a = await (await fetch(u + "/rest/v1/signals?order=t.desc&limit=10", { headers: { apikey: k, Authorization: "Bearer " + k } })).json();
+    $("cj").innerHTML = Array.isArray(a) ? a.map(x => `<div class="row"><span>${new Date(x.t * 1000).toISOString().slice(5, 16)} ${x.symbol} ${x.dir > 0 ? "Rise" : "Fall"}</span><span>${x.res || "…"}</span></div>`).join("") || "No cloud signals yet" : "Error: " + (a.message || "check URL/key");
+  } catch (e) { $("cj").textContent = "Error: " + e.message; }
+}
+// ---- internet awareness + installable app ----
+addEventListener("online", () => run());
+addEventListener("offline", () => { $("st").textContent = "offline – resumes when internet returns"; });
+if ("serviceWorker" in navigator && import.meta.env.PROD) navigator.serviceWorker.register("/sw.js");
+
+// ---- main run ----
+async function run() {
+  $("st").textContent = "loading…";
+  try {
+    const P = prepare(await fetchAll(sym())), c = P.M5.c;
+    cs.setData(c); if (liveC && liveC.time > c[c.length - 1].time) cs.update(liveC);
+    l10.setData(line(c, P.M5.e10)); l20.setData(line(c, P.M5.e20)); rl.setData(line(c, P.M5.rsi));
+    const bt = backtest(P, +ls("pay", 0.85));
+    cs.setMarkers(bt.tr.map(t => ({ time: t.time, position: t.dir > 0 ? "belowBar" : "aboveBar",
+      shape: t.dir > 0 ? "arrowUp" : "arrowDown", text: t.pending ? "…" : t.win ? "W" : "L",
+      color: t.pending ? "#aaa" : t.win ? "#26a69a" : "#ef5350" })));
+    const r = evaluate(P, c.length - 1); journal(r, c);
+    $("chk").innerHTML = r ? r.checks.map(k => `<div class="row"><span>${k.label}</span>
+      <span class="${k.ok === null ? "m" : k.ok ? "y" : "n"}">${k.ok === null ? "—" : k.ok ? "YES" : "NO"} ${k.val}</span></div>`).join("")
+      + `<div class="row"><b>Signal now</b><b class="${r.signal ? "y" : "m"}">${r.signal ? (r.dir > 0 ? "RISE" : "FALL") : "none"}</b></div>` : "Not enough data";
+    const f = x => (x * 100).toFixed(1) + "%";
+    $("stats").innerHTML = `<div class="row"><span>Payout (net per 1)</span><input id="pay" type="number" step="0.01" value="${ls("pay", 0.85)}"></div>`
+      + [["Trades", bt.N], ["Wins", bt.w], ["Win rate", f(bt.wr)], ["Break-even", f(bt.be)],
+      ["Expectancy / trade", bt.exp.toFixed(3) + " stakes"], ["Net", bt.net.toFixed(2) + " stakes"], ["Max losing streak", bt.mx]]
+      .map(([a, b]) => `<div class="row"><span>${a}</span><span>${b}</span></div>`).join("")
+      + `<p class="m">Under ~100 trades proves nothing. Chart times: ${$("tz").value}.</p>`;
+    $("pay").onchange = () => { sv("pay", +$("pay").value || 0.85); run(); };
+    if (first) { first = false; main.timeScale().setVisibleLogicalRange({ from: c.length - 150, to: c.length + 5 }); }
+    cloud(); $("st").textContent = "updated " + new Date().toLocaleTimeString();
+  } catch (e) { $("st").textContent = "Error: " + e.message; }
+}
+
+// ---- live forming candle; a new 5M candle triggers a full re-check ----
+function live() {
+  const ws = liveWs = new WebSocket("wss://api.derivws.com/trading/v1/options/ws/public");
+  ws.onopen = () => ws.send(JSON.stringify({ ticks_history: sym(), end: "latest", count: 1, style: "candles", granularity: 300, subscribe: 1 }));
+  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.msg_type !== "ohlc") return;
+    const o = m.ohlc, k = { time: +o.open_time, open: +o.open, high: +o.high, low: +o.low, close: +o.close };
+    const nb = liveC && k.time !== liveC.time; liveC = k; try { cs.update(k); } catch (_) {} if (nb) run(); };
+  ws.onclose = () => { if (ws === liveWs) setTimeout(live, 3000); };
+}
+$("sym").onchange = () => { liveWs && liveWs.close(); liveWs = null; liveC = null; first = true; drawSR(); run().then(live); };
+initBot(sym); $("go").onclick = run; drawSR(); run().then(live); setInterval(run, 300000);
