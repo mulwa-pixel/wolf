@@ -27,8 +27,9 @@ input{width:60px}details{margin-top:8px}summary{cursor:pointer;font-weight:600}#
 <div class="row"><span>Rise contract type</span><select id="bm"><option value="CALL">CALL = Rise (classic)</option><option value="PUT">PUT = Rise (as one new doc says)</option></select></div>
 <div class="row"><span>Auto-trade signals</span><input id="bauto" type="checkbox"></div>
 <button id="bacc">Find account ID</button> <button id="brise">Test Rise</button> <button id="bfall">Test Fall</button>
-<p id="bmsg" class="m" style="word-break:break-all"></p></details>
-<details open><summary>Inbox <span id="ib" class="y"></span></summary><div id="cj" class="m">Loading…</div><button id="mark">Mark all read</button> <button id="pop">Enable popups</button></details>
+<div id="bpos" class="m"></div><p id="bmsg" class="m" style="word-break:break-all"></p></details>
+<details open><summary>Inbox <span id="ib" class="y"></span></summary><div id="cj" class="m">Loading…</div><p><button id="pz">Pause cloud alerts</button> <span id="pzs" class="m"></span></p><button id="mark">Mark all read</button> <button id="pop">Enable popups</button></details>
+<details open><summary>Performance (paper, from cloud signals)</summary><div id="pf" class="m">Loading…</div></details>
 <details><summary>Account (sync devices)</summary><div class="row"><span>Email</span><input id="em" style="width:170px"></div><div class="row"><span>Password</span><input id="pw" type="password" style="width:170px"></div><button id="lg">Log in</button> <button id="su">Sign up</button> <button id="lo">Log out</button><p id="acs" class="m"></p></details>
 <details open><summary>Journal (last 10)</summary><div id="jr"></div><button id="csv">Download CSV</button></details>
 <h3>Backtest (last ~17 days, demo logic)</h3><div id="stats"></div></div></div>

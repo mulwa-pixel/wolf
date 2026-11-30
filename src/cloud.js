@@ -32,4 +32,8 @@ export async function pull() {
   const a = await (await fetch(`${DEF.u}/rest/v1/user_data?select=key,value`, { headers: hdr(t) })).json();
   if (!Array.isArray(a)) return false; a.forEach(x => localStorage.setItem(x.key, JSON.stringify(x.value))); return a.length > 0;
 }
-export const signals = async () => (await fetch(`${DEF.u}/rest/v1/signals?order=t.desc&limit=20`, { headers: { apikey: DEF.k } })).json();
+export const signals = async (n = 20) => (await fetch(`${DEF.u}/rest/v1/signals?order=t.desc&limit=${n}`, { headers: { apikey: DEF.k } })).json();
+export async function getPaused() { const a = await (await fetch(`${DEF.u}/rest/v1/controls?key=eq.paused`, { headers: { apikey: DEF.k } })).json(); return Array.isArray(a) && a[0]?.value === "1"; }
+export async function setPaused(v) { const t = await token(); if (!t) throw new Error("Log in first");
+  const r = await fetch(`${DEF.u}/rest/v1/controls?on_conflict=key`, { method: "POST", headers: { ...hdr(t), Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key: "paused", value: v ? "1" : "0" }) });
+  if (!r.ok) throw new Error("Could not change the switch"); }

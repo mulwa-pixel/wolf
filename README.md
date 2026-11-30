@@ -51,3 +51,14 @@ After changing `src/strategy.js`, run `npm run sync` and redeploy the function (
 2. Push to GitHub; Netlify redeploys. Open the site: Market watch, Inbox and Account panels appear on the right.
 3. Account: Sign up with email + password (confirm the email Supabase sends), then Log in. Your settings, S/R lines and journal now sync between devices (they save every minute).
 4. Inbox: shows cloud signals (refreshes every 30 s). "Enable popups" gives browser notifications while the page is open.
+
+# Part 4 – Phases 2-5
+1. SQL Editor: run **PART A3** of `supabase/schema.sql`.
+2. `npx supabase functions deploy scan` (updated: risk limits, pause, watchlist via `SCAN_SYMBOLS`, default `1HZ75V`).
+3. Telegram commands: `npx supabase secrets set TG_SECRET=any-long-random-text`, then `npx supabase functions deploy tgbot --no-verify-jwt`, then open once in the browser:
+   `https://api.telegram.org/botYOUR-TOKEN/setWebhook?url=https://YOUR-PROJECT.supabase.co/functions/v1/tgbot&secret_token=THE-SAME-TG_SECRET`
+   Now message your bot: /status /signals /stats /pause /resume.
+4. After you have signed up yourself: Supabase > Authentication > Sign In / Providers > turn OFF "Allow new users to sign up" so strangers cannot create accounts.
+
+# Part 5 – Playbook strategies (S1, S2A, S2B)
+Pick a strategy in the toolbar. The checklist and backtest follow the playbook; the chart stays 5M. Keep one strategy fixed per test block. Alerts, journal and the cloud scanner still run V3 only.

@@ -23,3 +23,10 @@ create table if not exists user_data (
 alter table user_data enable row level security;
 create policy "own rows" on user_data for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 grant select, insert, update, delete on public.user_data to authenticated;
+
+-- PART A3 (Phases 2-4): pause switch. Run once in SQL Editor.
+create table if not exists controls (key text primary key, value text);
+alter table controls enable row level security;
+create policy "read controls" on controls for select using (true);
+create policy "logged-in write controls" on controls for all to authenticated using (true) with check (true);
+grant select on controls to anon, authenticated; grant insert, update on controls to authenticated; grant all on controls to service_role;

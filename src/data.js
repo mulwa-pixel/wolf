@@ -1,6 +1,6 @@
 // Deriv public market-data gateway (no login needed for charts)
 const URL = "wss://api.derivws.com/trading/v1/options/ws/public";
-const REQ = [[300, 5000], [900, 3000], [3600, 1000]]; // [granularity seconds, candles]
+const REQ = [[60, 5000], [300, 5000], [900, 3000], [3600, 1000]]; // [granularity seconds, candles]
 
 export function fetchAll(symbol = "1HZ75V") {
   return new Promise((resolve, reject) => {

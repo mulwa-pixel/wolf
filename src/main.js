@@ -1,7 +1,8 @@
 import { createChart } from "lightweight-charts";
 import { fetchAll } from "./data.js";
 import { initBot, trade } from "./bot.js";
-import { signals, login, logout, user, push, pull } from "./cloud.js";
+import { signals, login, logout, user, push, pull, getPaused, setPaused } from "./cloud.js";
+import { prepare2, backtest2, STRATS } from "./strategies2.js";
 import { CFG, prepare, evaluate, backtest } from "./strategy.js";
 
 const $ = id => document.getElementById(id);
@@ -91,9 +92,21 @@ async function cloud() {
     $("ib").textContent = n ? `(${n} new)` : "";
     $("cj").innerHTML = a.map(x => `<div class="row"><span>${+x.t > seen ? "● " : ""}${new Date(x.t * 1000).toISOString().slice(5, 16)} ${x.symbol} ${x.dir > 0 ? "Rise" : "Fall"}</span><span>${x.res || "…"}</span></div>`).join("") || "No signals yet";
     if (!firstInbox && n && "Notification" in window && Notification.permission === "granted") new Notification("V3 signal", { body: `${a[0].symbol} ${a[0].dir > 0 ? "Rise" : "Fall"}` });
-    firstInbox = false;
+    firstInbox = false; perf(); pz();
   } catch (e) { $("cj").textContent = "Error: " + e.message; }
 }
+async function perf() {
+  try { const a = (await signals(500)).filter(x => x.res === "W" || x.res === "L").sort((x, y) => x.t - y.t), pay = +ls("pay", 0.85);
+    let bal = 0, peak = 0, dd = 0, st = 0, mxs = 0, w = 0; const pts = [0];
+    a.forEach(x => { if (x.res === "W") { w++; bal += pay; st = 0; } else { bal -= 1; st++; mxs = Math.max(mxs, st); } peak = Math.max(peak, bal); dd = Math.max(dd, peak - bal); pts.push(bal); });
+    const lo = Math.min(...pts), hi = Math.max(...pts), sx = i => i / (pts.length - 1 || 1) * 320, sy = v => 75 - (v - lo) / ((hi - lo) || 1) * 70;
+    $("pf").innerHTML = `<svg viewBox="0 0 320 80" width="100%"><path d="${pts.map((v, i) => (i ? "L" : "M") + sx(i).toFixed(1) + "," + sy(v).toFixed(1)).join(" ")}" fill="none" stroke="#26a69a" stroke-width="2"/></svg>`
+      + [["Resolved signals", a.length], ["Win rate", a.length ? (100 * w / a.length).toFixed(1) + "%" : "-"], ["Paper balance", bal.toFixed(2) + " stakes"], ["Max drawdown", dd.toFixed(2) + " stakes"], ["Longest loss streak", mxs]]
+        .map(([k, v]) => `<div class="row"><span>${k}</span><span>${v}</span></div>`).join("");
+  } catch (e) { $("pf").textContent = "Error: " + e.message; }
+}
+async function pz() { try { const p = await getPaused(); $("pzs").textContent = p ? "PAUSED" : "running"; $("pz").textContent = p ? "Resume cloud alerts" : "Pause cloud alerts"; $("pz").dataset.p = p ? "1" : "0"; } catch (_) {} }
+$("pz").onclick = async () => { try { await setPaused($("pz").dataset.p !== "1"); } catch (e) { $("pzs").textContent = e.message; } pz(); };
 $("mark").onclick = () => { seen = lastT; sv("seen", seen); cloud(); };
 $("pop").onclick = () => "Notification" in window && Notification.requestPermission();
 setInterval(cloud, 30000);
@@ -134,14 +147,14 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) navigator.serviceWorke
 async function run() {
   $("st").textContent = "loading…";
   try {
-    const P = prepare(await fetchAll(sym())), c = P.M5.c;
+    const D = await fetchAll(sym()), P = prepare(D), c = P.M5.c, S = $("strat").value, P2 = S === "V3" ? null : prepare2(D);
     cs.setData(c); if (liveC && liveC.time > c[c.length - 1].time) cs.update(liveC);
     l10.setData(line(c, P.M5.e10)); l20.setData(line(c, P.M5.e20)); rl.setData(line(c, P.M5.rsi));
-    const bt = backtest(P, +ls("pay", 0.85));
-    cs.setMarkers(bt.tr.map(t => ({ time: t.time, position: t.dir > 0 ? "belowBar" : "aboveBar",
+    const bt = S === "V3" ? backtest(P, +ls("pay", 0.85)) : backtest2(P2, STRATS[S], +ls("pay", 0.85));
+    cs.setMarkers(bt.tr.map(t => ({ time: S === "V3" ? t.time : t.time - t.time % 300, position: t.dir > 0 ? "belowBar" : "aboveBar",
       shape: t.dir > 0 ? "arrowUp" : "arrowDown", text: t.pending ? "…" : t.win ? "W" : "L",
       color: t.pending ? "#aaa" : t.win ? "#26a69a" : "#ef5350" })));
-    const r = evaluate(P, c.length - 1); journal(r, c);
+    const r = S === "V3" ? evaluate(P, c.length - 1) : STRATS[S].evaluate(P2, P2.M1.c.length - 1); if (S === "V3") journal(r, c);
     $("chk").innerHTML = r ? r.checks.map(k => `<div class="row"><span>${k.label}</span>
       <span class="${k.ok === null ? "m" : k.ok ? "y" : "n"}">${k.ok === null ? "—" : k.ok ? "YES" : "NO"} ${k.val}</span></div>`).join("")
       + `<div class="row"><b>Signal now</b><b class="${r.signal ? "y" : "m"}">${r.signal ? (r.dir > 0 ? "RISE" : "FALL") : "none"}</b></div>` : "Not enough data";
@@ -150,7 +163,7 @@ async function run() {
       + [["Trades", bt.N], ["Wins", bt.w], ["Win rate", f(bt.wr)], ["Break-even", f(bt.be)],
       ["Expectancy / trade", bt.exp.toFixed(3) + " stakes"], ["Net", bt.net.toFixed(2) + " stakes"], ["Max losing streak", bt.mx]]
       .map(([a, b]) => `<div class="row"><span>${a}</span><span>${b}</span></div>`).join("")
-      + `<p class="m">Under ~100 trades proves nothing. Chart times: ${$("tz").value}.</p>`;
+      + `<p class="m">${S === "V3" ? "" : "1M history is only ~3.5 days, so expect very few trades. Journal/alerts are V3-only for now. "}Under ~100 trades proves nothing. Chart times: ${$("tz").value}.</p>`;
     $("pay").onchange = () => { sv("pay", +$("pay").value || 0.85); run(); };
     if (first) { first = false; main.timeScale().setVisibleLogicalRange({ from: c.length - 150, to: c.length + 5 }); }
     cloud(); $("st").textContent = "updated " + new Date().toLocaleTimeString();
@@ -167,4 +180,5 @@ function live() {
   ws.onclose = () => { if (ws === liveWs) setTimeout(live, 3000); };
 }
 $("sym").onchange = () => { liveWs && liveWs.close(); liveWs = null; liveC = null; first = true; drawSR(); run().then(live); };
-initBot(sym); $("go").onclick = run; drawSR(); run().then(live); setInterval(run, 300000);
+initBot(sym); $("strat").value = ls("strat", "V3"); $("strat").onchange = () => { sv("strat", $("strat").value); run(); };
+$("go").onclick = run; drawSR(); run().then(live); setInterval(run, 300000);
