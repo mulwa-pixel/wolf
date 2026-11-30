@@ -4,9 +4,22 @@ create table if not exists signals (
   entry numeric not null, res text, created timestamptz default now(), unique (symbol, t));
 alter table signals enable row level security;
 create policy "anyone can read signals" on signals for select using (true);
+-- permissions (fixes "permission denied for table signals")
+grant usage on schema public to anon, authenticated, service_role;
+grant select on public.signals to anon, authenticated;
+grant all on public.signals to service_role;
+grant usage, select on sequence public.signals_id_seq to service_role;
 
 -- PART B: run AFTER you deploy the function. Replace YOUR-PROJECT and YOUR-ANON-KEY.
 create extension if not exists pg_cron; create extension if not exists pg_net;
 select cron.schedule('v3-scan', '*/5 * * * *', $$
   select net.http_post(url := 'https://YOUR-PROJECT.supabase.co/functions/v1/scan',
     headers := '{"Authorization":"Bearer YOUR-ANON-KEY"}'::jsonb) $$);
+
+-- PART A2 (Phase 1): per-user settings/journal sync. Run once in SQL Editor.
+create table if not exists user_data (
+  user_id uuid references auth.users on delete cascade, key text, value jsonb, updated timestamptz default now(),
+  primary key (user_id, key));
+alter table user_data enable row level security;
+create policy "own rows" on user_data for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+grant select, insert, update, delete on public.user_data to authenticated;

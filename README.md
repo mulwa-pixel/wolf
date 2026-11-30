@@ -45,3 +45,9 @@ Stop it with Ctrl+C in the terminal.
 6. In the app, open "Cloud signals" and paste the same URL and anon key to see them.
 
 After changing `src/strategy.js`, run `npm run sync` and redeploy the function (cloud uses default settings, not your browser Settings panel).
+
+# Part 3 – Workspace (Phase 1)
+1. Supabase > SQL Editor > run **PART A2** at the bottom of `supabase/schema.sql`.
+2. Push to GitHub; Netlify redeploys. Open the site: Market watch, Inbox and Account panels appear on the right.
+3. Account: Sign up with email + password (confirm the email Supabase sends), then Log in. Your settings, S/R lines and journal now sync between devices (they save every minute).
+4. Inbox: shows cloud signals (refreshes every 30 s). "Enable popups" gives browser notifications while the page is open.

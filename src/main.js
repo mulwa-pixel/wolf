@@ -1,6 +1,7 @@
 import { createChart } from "lightweight-charts";
 import { fetchAll } from "./data.js";
 import { initBot, trade } from "./bot.js";
+import { signals, login, logout, user, push, pull } from "./cloud.js";
 import { CFG, prepare, evaluate, backtest } from "./strategy.js";
 
 const $ = id => document.getElementById(id);
@@ -81,16 +82,49 @@ $("csv").onclick = () => { const t = "time_utc,symbol,direction,entry,result\n" 
   [new Date(x.t * 1000).toISOString(), x.s, x.d > 0 ? "Rise" : "Fall", x.e, x.res || ""].join(",")).join("\n");
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([t], { type: "text/csv" })); a.download = "journal.csv"; a.click(); };
 
-// ---- cloud signals (written by the Supabase function, works even when this page is closed) ----
-$("sbu").value = ls("sbu", ""); $("sbk").value = ls("sbk", "");
-$("sbu").onchange = () => { sv("sbu", $("sbu").value.trim().replace(/\/$/, "")); cloud(); };
-$("sbk").onchange = () => { sv("sbk", $("sbk").value.trim()); cloud(); };
+// ---- inbox (signals saved by the cloud scanner) ----
+let seen = ls("seen", 0), lastT = 0, firstInbox = true;
 async function cloud() {
-  const u = ls("sbu", ""), k = ls("sbk", ""); if (!u || !k) return;
-  try { const a = await (await fetch(u + "/rest/v1/signals?order=t.desc&limit=10", { headers: { apikey: k, Authorization: "Bearer " + k } })).json();
-    $("cj").innerHTML = Array.isArray(a) ? a.map(x => `<div class="row"><span>${new Date(x.t * 1000).toISOString().slice(5, 16)} ${x.symbol} ${x.dir > 0 ? "Rise" : "Fall"}</span><span>${x.res || "…"}</span></div>`).join("") || "No cloud signals yet" : "Error: " + (a.message || "check URL/key");
+  try { const a = await signals();
+    if (!Array.isArray(a)) { $("cj").textContent = "Error: " + (a.message || "cannot read signals"); return; }
+    lastT = a.length ? +a[0].t : 0; const n = a.filter(x => +x.t > seen).length;
+    $("ib").textContent = n ? `(${n} new)` : "";
+    $("cj").innerHTML = a.map(x => `<div class="row"><span>${+x.t > seen ? "● " : ""}${new Date(x.t * 1000).toISOString().slice(5, 16)} ${x.symbol} ${x.dir > 0 ? "Rise" : "Fall"}</span><span>${x.res || "…"}</span></div>`).join("") || "No signals yet";
+    if (!firstInbox && n && "Notification" in window && Notification.permission === "granted") new Notification("V3 signal", { body: `${a[0].symbol} ${a[0].dir > 0 ? "Rise" : "Fall"}` });
+    firstInbox = false;
   } catch (e) { $("cj").textContent = "Error: " + e.message; }
 }
+$("mark").onclick = () => { seen = lastT; sv("seen", seen); cloud(); };
+$("pop").onclick = () => "Notification" in window && Notification.requestPermission();
+setInterval(cloud, 30000);
+
+// ---- account + sync ----
+const who = () => { $("acs").textContent = user() ? "Signed in: " + user().email : "Not signed in (data stays on this device)"; };
+async function doAuth(signup) {
+  try { await login($("em").value.trim(), $("pw").value, signup); const had = await pull(); if (!had) await push(); if (had) location.reload(); who(); }
+  catch (e) { $("acs").textContent = e.message; }
+}
+$("lg").onclick = () => doAuth(false); $("su").onclick = () => doAuth(true);
+$("lo").onclick = () => { logout(); who(); };
+who(); setInterval(() => user() && push(), 60000);
+
+// ---- market watch (live prices, several indices) ----
+const WATCH = [["1HZ10V", "Vol 10 (1s)"], ["1HZ25V", "Vol 25 (1s)"], ["1HZ50V", "Vol 50 (1s)"], ["1HZ75V", "Vol 75 (1s)"], ["1HZ100V", "Vol 100 (1s)"]];
+const px = {}, p0 = {};
+function drawWatch() {
+  $("mw").innerHTML = WATCH.map(([s, n]) => { const p = px[s], d = p ? (p - p0[s]) / p0[s] * 100 : 0;
+    return `<div class="row" data-s="${s}" style="cursor:pointer"><span>${n}</span><span class="${d >= 0 ? "y" : "n"}">${p ? p.toFixed(2) : "…"} ${d >= 0 ? "▲" : "▼"}${Math.abs(d).toFixed(2)}%</span></div>`; }).join("");
+}
+function watch() {
+  const ws = new WebSocket("wss://api.derivws.com/trading/v1/options/ws/public");
+  ws.onopen = () => WATCH.forEach(([s]) => ws.send(JSON.stringify({ ticks: s, subscribe: 1 })));
+  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.msg_type !== "tick") return;
+    const t = m.tick, s = t.symbol || t.underlying_symbol; px[s] = +t.quote; if (!(s in p0)) p0[s] = +t.quote; drawWatch(); };
+  ws.onclose = () => setTimeout(watch, 3000);
+}
+$("mw").onclick = e => { const r = e.target.closest("[data-s]"); if (r) { $("sym").value = r.dataset.s; $("sym").onchange(); } };
+drawWatch(); watch();
+
 // ---- internet awareness + installable app ----
 addEventListener("online", () => run());
 addEventListener("offline", () => { $("st").textContent = "offline – resumes when internet returns"; });

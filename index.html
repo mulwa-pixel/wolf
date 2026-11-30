@@ -14,7 +14,8 @@ input{width:60px}details{margin-top:8px}summary{cursor:pointer;font-weight:600}#
 <select id="tz"><option>UTC</option><option>Africa/Nairobi</option><option>Europe/London</option><option>America/New_York</option><option>Asia/Tokyo</option></select><button id="clr">Clear S/R</button><button id="go">Load / refresh</button>
 <span id="st">idle</span></div>
 <div id="wrap"><div id="charts"><div id="main"></div><div id="rsi"></div></div>
-<div id="side"><h3>Checklist (latest closed 5M candle)</h3><div id="chk"></div>
+<div id="side"><h3>Market watch (click to chart)</h3><div id="mw" class="m">connecting…</div>
+<h3>Checklist (latest closed 5M candle)</h3><div id="chk"></div>
 <details id="set"><summary>Settings (V3 rules)</summary><div id="sf"></div><button id="ap">Apply</button> <button id="rst">Reset</button></details>
 <details><summary>Telegram alerts</summary><div class="row"><span>Bot token</span><input id="tok" style="width:150px"></div><div class="row"><span>Chat ID</span><input id="chat" style="width:150px"></div><button id="tgt">Send test</button></details>
 <details><summary>Demo bot (demo accounts only)</summary>
@@ -27,7 +28,8 @@ input{width:60px}details{margin-top:8px}summary{cursor:pointer;font-weight:600}#
 <div class="row"><span>Auto-trade signals</span><input id="bauto" type="checkbox"></div>
 <button id="bacc">Find account ID</button> <button id="brise">Test Rise</button> <button id="bfall">Test Fall</button>
 <p id="bmsg" class="m" style="word-break:break-all"></p></details>
-<details><summary>Cloud signals (Supabase)</summary><div class="row"><span>Project URL</span><input id="sbu" style="width:150px"></div><div class="row"><span>Anon key</span><input id="sbk" type="password" style="width:150px"></div><div id="cj" class="m">Not connected</div></details>
+<details open><summary>Inbox <span id="ib" class="y"></span></summary><div id="cj" class="m">Loading…</div><button id="mark">Mark all read</button> <button id="pop">Enable popups</button></details>
+<details><summary>Account (sync devices)</summary><div class="row"><span>Email</span><input id="em" style="width:170px"></div><div class="row"><span>Password</span><input id="pw" type="password" style="width:170px"></div><button id="lg">Log in</button> <button id="su">Sign up</button> <button id="lo">Log out</button><p id="acs" class="m"></p></details>
 <details open><summary>Journal (last 10)</summary><div id="jr"></div><button id="csv">Download CSV</button></details>
 <h3>Backtest (last ~17 days, demo logic)</h3><div id="stats"></div></div></div>
 <script type="module" src="/src/main.js"></script></body></html>
