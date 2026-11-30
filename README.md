@@ -62,3 +62,8 @@ After changing `src/strategy.js`, run `npm run sync` and redeploy the function (
 
 # Part 5 – Playbook strategies (S1, S2A, S2B)
 Pick a strategy in the toolbar. The checklist and backtest follow the playbook; the chart stays 5M. Keep one strategy fixed per test block. Alerts, journal and the cloud scanner still run V3 only.
+
+# Part 6 – Cloud logging for all strategies + new look
+1. SQL Editor: run **PART A4** of `supabase/schema.sql` (adds a strategy column and moves the scan to every minute).
+2. `npm run sync`, then `npx supabase functions deploy scan --no-verify-jwt` and `npx supabase functions deploy tgbot --no-verify-jwt`.
+3. Push to GitHub. Themes (Dark/Light/Terminal), overlay toggles and Signals/Cloud/Tools tabs are in the new `index.html`.

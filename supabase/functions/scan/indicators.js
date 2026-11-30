@@ -45,3 +45,17 @@ export function pivots(c, K) {
   }
   return { hi, lo };
 }
+
+export function macd(v) {
+  const e = p => { const k = 2 / (p + 1); let x; return v.map((a, i) => (x = i ? a * k + x * (1 - k) : a)); };
+  const f = e(12), s = e(26), m = f.map((a, i) => a - s[i]); let g;
+  const sig = m.map((a, i) => (g = i ? a * 0.2 + g * 0.8 : a)); return { m, s: sig, h: m.map((a, i) => a - sig[i]) };
+}
+// Channel from the PREVIOUS p candles (excludes the current one), as the playbook requires
+export function donchian(c, p = 20) {
+  const up = [], lo = [];
+  for (let i = 0; i < c.length; i++) { if (i < p) { up.push(NaN); lo.push(NaN); continue; }
+    let h = -Infinity, l = Infinity; for (let x = i - p; x < i; x++) { h = Math.max(h, c[x].high); l = Math.min(l, c[x].low); }
+    up.push(h); lo.push(l); }
+  return { up, lo };
+}

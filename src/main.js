@@ -3,6 +3,7 @@ import { fetchAll } from "./data.js";
 import { initBot, trade } from "./bot.js";
 import { signals, login, logout, user, push, pull, getPaused, setPaused } from "./cloud.js";
 import { prepare2, backtest2, STRATS } from "./strategies2.js";
+import { donchian } from "./indicators.js";
 import { CFG, prepare, evaluate, backtest } from "./strategy.js";
 
 const $ = id => document.getElementById(id);
@@ -18,6 +19,8 @@ const main = createChart($("main"), th), rs = createChart($("rsi"), th);
 const cs = main.addCandlestickSeries();
 const l10 = main.addLineSeries({ color: "#f0b90b", lineWidth: 1, priceLineVisible: false });
 const l20 = main.addLineSeries({ color: "#3b9cff", lineWidth: 2, priceLineVisible: false });
+const dOpt = { color: "#ff9800", lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false };
+const dU = main.addLineSeries(dOpt), dL = main.addLineSeries(dOpt);
 const rl = rs.addLineSeries({ color: "#e0e0e0", priceLineVisible: false });
 [70, 50, 30].forEach(p => rl.createPriceLine({ price: p, color: "#556", lineStyle: 2, lineWidth: 1 }));
 let busy = false, first = true, liveC = null, liveWs = null;
@@ -26,6 +29,17 @@ const sync = (a, b) => a.timeScale().subscribeVisibleLogicalRangeChange(r => {
 sync(main, rs); sync(rs, main);
 const line = (c, v) => c.map((x, i) => isNaN(v[i]) ? null : { time: x.time, value: v[i] }).filter(Boolean);
 
+// ---- themes, overlay toggles, tabs ----
+const THEMES = { dark: { bg: "#0e1626", tx: "#c9d4e5", gr: "#162033" }, light: { bg: "#ffffff", tx: "#1f2937", gr: "#e5e7eb" }, terminal: { bg: "#07120d", tx: "#8dffc0", gr: "#0e1f17" } };
+function applyTheme() { const n = $("theme").value; sv("theme", n); document.documentElement.dataset.theme = n; const T = THEMES[n];
+  const o = { layout: { background: { color: T.bg }, textColor: T.tx }, grid: { vertLines: { color: T.gr }, horzLines: { color: T.gr } } }; main.applyOptions(o); rs.applyOptions(o); }
+$("theme").value = ls("theme", "dark"); $("theme").onchange = applyTheme; applyTheme();
+const tgl = ls("tgl", [true, false]); $("tE").checked = tgl[0]; $("tD").checked = tgl[1];
+const vis = () => { [l10, l20].forEach(s => s.applyOptions({ visible: $("tE").checked })); [dU, dL].forEach(s => s.applyOptions({ visible: $("tD").checked })); sv("tgl", [$("tE").checked, $("tD").checked]); };
+$("tE").onchange = $("tD").onchange = vis; vis();
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".tab").forEach(t => t.hidden = t.dataset.t !== b.dataset.t); });
 // ---- timezone ----
 $("tz").value = ls("tz", "Africa/Nairobi");
 function applyTZ() {
@@ -90,13 +104,13 @@ async function cloud() {
     if (!Array.isArray(a)) { $("cj").textContent = "Error: " + (a.message || "cannot read signals"); return; }
     lastT = a.length ? +a[0].t : 0; const n = a.filter(x => +x.t > seen).length;
     $("ib").textContent = n ? `(${n} new)` : "";
-    $("cj").innerHTML = a.map(x => `<div class="row"><span>${+x.t > seen ? "● " : ""}${new Date(x.t * 1000).toISOString().slice(5, 16)} ${x.symbol} ${x.dir > 0 ? "Rise" : "Fall"}</span><span>${x.res || "…"}</span></div>`).join("") || "No signals yet";
+    $("cj").innerHTML = a.map(x => `<div class="row"><span>${+x.t > seen ? "● " : ""}${new Date(x.t * 1000).toISOString().slice(5, 16)} ${x.strategy || "V3"} ${x.symbol} ${x.dir > 0 ? "Rise" : "Fall"}</span><span class="badge ${x.res}">${x.res || "…"}</span></div>`).join("") || "No signals yet";
     if (!firstInbox && n && "Notification" in window && Notification.permission === "granted") new Notification("V3 signal", { body: `${a[0].symbol} ${a[0].dir > 0 ? "Rise" : "Fall"}` });
     firstInbox = false; perf(); pz();
   } catch (e) { $("cj").textContent = "Error: " + e.message; }
 }
 async function perf() {
-  try { const a = (await signals(500)).filter(x => x.res === "W" || x.res === "L").sort((x, y) => x.t - y.t), pay = +ls("pay", 0.85);
+  try { const a = (await signals(500)).filter(x => (x.strategy || "V3") === $("strat").value && (x.res === "W" || x.res === "L")).sort((x, y) => x.t - y.t), pay = +ls("pay", 0.85);
     let bal = 0, peak = 0, dd = 0, st = 0, mxs = 0, w = 0; const pts = [0];
     a.forEach(x => { if (x.res === "W") { w++; bal += pay; st = 0; } else { bal -= 1; st++; mxs = Math.max(mxs, st); } peak = Math.max(peak, bal); dd = Math.max(dd, peak - bal); pts.push(bal); });
     const lo = Math.min(...pts), hi = Math.max(...pts), sx = i => i / (pts.length - 1 || 1) * 320, sy = v => 75 - (v - lo) / ((hi - lo) || 1) * 70;
@@ -149,7 +163,7 @@ async function run() {
   try {
     const D = await fetchAll(sym()), P = prepare(D), c = P.M5.c, S = $("strat").value, P2 = S === "V3" ? null : prepare2(D);
     cs.setData(c); if (liveC && liveC.time > c[c.length - 1].time) cs.update(liveC);
-    l10.setData(line(c, P.M5.e10)); l20.setData(line(c, P.M5.e20)); rl.setData(line(c, P.M5.rsi));
+    l10.setData(line(c, P.M5.e10)); l20.setData(line(c, P.M5.e20)); const dn = donchian(c, 20); dU.setData(line(c, dn.up)); dL.setData(line(c, dn.lo)); rl.setData(line(c, P.M5.rsi));
     const bt = S === "V3" ? backtest(P, +ls("pay", 0.85)) : backtest2(P2, STRATS[S], +ls("pay", 0.85));
     cs.setMarkers(bt.tr.map(t => ({ time: S === "V3" ? t.time : t.time - t.time % 300, position: t.dir > 0 ? "belowBar" : "aboveBar",
       shape: t.dir > 0 ? "arrowUp" : "arrowDown", text: t.pending ? "…" : t.win ? "W" : "L",

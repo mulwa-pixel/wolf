@@ -30,3 +30,13 @@ alter table controls enable row level security;
 create policy "read controls" on controls for select using (true);
 create policy "logged-in write controls" on controls for all to authenticated using (true) with check (true);
 grant select on controls to anon, authenticated; grant insert, update on controls to authenticated; grant all on controls to service_role;
+
+-- PART A4 (multi-strategy cloud logging). Run once in SQL Editor.
+alter table signals add column if not exists strategy text not null default 'V3';
+alter table signals drop constraint if exists signals_symbol_t_key;
+alter table signals add constraint signals_symbol_strategy_t_key unique (symbol, strategy, t);
+-- scan every minute now (1-minute triggers need it)
+select cron.unschedule('v3-scan');
+select cron.schedule('v3-scan', '* * * * *', $$
+  select net.http_post(url := 'https://iaicsovyfydrhcdjpujd.supabase.co/functions/v1/scan',
+    headers := '{"apikey":"sb_publishable_2gossK8LxinqiNYGS1wudw_Z_zl9fxi"}'::jsonb) $$);

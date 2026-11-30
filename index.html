@@ -1,36 +1,59 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg"><meta name="theme-color" content="#0f1419"><title>Deriv V3 Analyzer</title>
+<!DOCTYPE html><html lang="en" data-theme="dark"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg"><meta name="theme-color" content="#070d18"><title>Deriv Workstation</title>
 <style>
-body{margin:0;background:#0f1419;color:#d1d4dc;font:14px system-ui,sans-serif}
-#bar{display:flex;gap:8px;align-items:center;padding:8px;background:#161c24;flex-wrap:wrap}
-select,button,input{background:#222b36;color:#d1d4dc;border:1px solid #33404f;border-radius:4px;padding:6px 10px}
-input{width:60px}details{margin-top:8px}summary{cursor:pointer;font-weight:600}#set input{width:70px}#st{margin-left:auto;font-size:12px;color:#8aa}
-#wrap{display:flex;flex-wrap:wrap}#charts{flex:1 1 560px;min-width:0}#side{flex:0 0 340px;padding:8px}
-#main{height:58vh}#rsi{height:18vh}h3{margin:10px 0 4px;font-size:14px}
-.row{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid #1c2530;font-size:13px}
-.y{color:#26a69a}.n{color:#ef5350}.m{color:#8aa}
+:root[data-theme=dark]{--bg:#070d18;--panel:#0e1626;--p2:#131d30;--line:#1d2a42;--tx:#d3dcec;--mut:#7f8fa9;--acc:#4da3ff;--up:#2ec4a0;--dn:#ff6b6b}
+:root[data-theme=light]{--bg:#eef2f8;--panel:#fff;--p2:#f4f6fb;--line:#dde3ee;--tx:#1b2536;--mut:#66758d;--acc:#1a73e8;--up:#12936f;--dn:#d93a3a}
+:root[data-theme=terminal]{--bg:#030706;--panel:#07120d;--p2:#0a1a13;--line:#12301f;--tx:#9dffc9;--mut:#4fa37a;--acc:#35f59a;--up:#35f59a;--dn:#ff5f7a}
+*{box-sizing:border-box}body{margin:0;color:var(--tx);font:14px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;
+ background:radial-gradient(900px 400px at 8% -8%,color-mix(in srgb,var(--acc) 14%,transparent),transparent),var(--bg);min-height:100vh}
+#bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;background:color-mix(in srgb,var(--panel) 88%,transparent);
+ border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;backdrop-filter:blur(8px)}
+.brand{font-weight:800;letter-spacing:.3px;background:linear-gradient(90deg,var(--acc),var(--up));-webkit-background-clip:text;background-clip:text;color:transparent}
+select,button,input{background:var(--p2);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit}
+button{cursor:pointer}button:hover{border-color:var(--acc)}button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
+label.tg{display:flex;gap:5px;align-items:center;color:var(--mut);font-size:13px}label.tg input{width:auto}
+#st{margin-left:auto;font-size:12px;color:var(--mut)}#st::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--up);margin-right:6px}
+#wrap{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:12px;padding:12px}
+@media(max-width:960px){#wrap{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:12px;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+#charts .card{padding:6px;overflow:hidden}#main{height:58vh;min-height:300px}#rsi{height:20vh;min-height:130px}
+#tabs{display:flex;gap:6px;margin-bottom:10px;position:sticky;top:58px;z-index:4}
+#tabs button{flex:1;border-radius:999px}#tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+h3{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);font-size:13px}
+.row:last-child{border-bottom:0}.y{color:var(--up)}.n{color:var(--dn)}.m{color:var(--mut)}
+.badge{font-weight:700;padding:1px 8px;border-radius:999px;background:var(--p2)}.badge.W{color:var(--up)}.badge.L{color:var(--dn)}
+details{margin:6px 0}summary{cursor:pointer;font-weight:600;padding:4px 0}[hidden]{display:none!important}
+#sf input,#stats input{width:80px}p{margin:6px 0}
 </style></head><body>
-<div id="bar"><b>Strategy</b><select id="strat"><option value="V3">V3 Trend Continuation (5M)</option><option value="S1">S1 EMA10/20 + RSI + MACD (3 min)</option><option value="S2A">S2A Donchian20 + EMA20/50 (1 min)</option><option value="S2B">S2B Donchian20 + EMA20/50 (2 min)</option></select><select id="sym"><option value="1HZ75V">Vol 75 (1s) – V3 target</option><option value="1HZ10V">Vol 10 (1s)</option><option value="1HZ25V">Vol 25 (1s)</option><option value="1HZ50V">Vol 50 (1s)</option><option value="1HZ100V">Vol 100 (1s)</option><option value="R_75">Vol 75</option><option value="R_100">Vol 100</option></select>
-<select id="tz"><option>UTC</option><option>Africa/Nairobi</option><option>Europe/London</option><option>America/New_York</option><option>Asia/Tokyo</option></select><button id="clr">Clear S/R</button><button id="go">Load / refresh</button>
-<span id="st">idle</span></div>
-<div id="wrap"><div id="charts"><div id="main"></div><div id="rsi"></div></div>
-<div id="side"><h3>Market watch (click to chart)</h3><div id="mw" class="m">connecting…</div>
-<h3>Checklist (latest closed 5M candle)</h3><div id="chk"></div>
-<details id="set"><summary>Settings (V3 rules)</summary><div id="sf"></div><button id="ap">Apply</button> <button id="rst">Reset</button></details>
-<details><summary>Telegram alerts</summary><div class="row"><span>Bot token</span><input id="tok" style="width:150px"></div><div class="row"><span>Chat ID</span><input id="chat" style="width:150px"></div><button id="tgt">Send test</button></details>
+<header id="bar"><span class="brand">◆ DERIV WORKSTATION</span>
+<select id="strat"><option value="V3">V3 Trend Continuation (5M)</option><option value="S1">S1 EMA + RSI + MACD (3 min)</option><option value="S2A">S2A Donchian (1 min)</option><option value="S2B">S2B Donchian (2 min)</option></select>
+<select id="sym"><option value="1HZ75V">Vol 75 (1s)</option><option value="1HZ10V">Vol 10 (1s)</option><option value="1HZ25V">Vol 25 (1s)</option><option value="1HZ50V">Vol 50 (1s)</option><option value="1HZ100V">Vol 100 (1s)</option><option value="R_75">Vol 75</option><option value="R_100">Vol 100</option></select>
+<select id="tz"><option>UTC</option><option>Africa/Nairobi</option><option>Europe/London</option><option>America/New_York</option><option>Asia/Tokyo</option></select>
+<label class="tg"><input type="checkbox" id="tE" checked>EMA 10/20</label><label class="tg"><input type="checkbox" id="tD">Donchian 20</label>
+<select id="theme"><option value="dark">Dark</option><option value="light">Light</option><option value="terminal">Terminal</option></select>
+<button id="clr">Clear S/R</button><button id="go" class="pri">Refresh</button><span id="st">idle</span></header>
+<div id="wrap"><div id="charts"><div class="card"><div id="main"></div></div><div class="card"><div id="rsi"></div></div></div>
+<aside id="side"><nav id="tabs"><button class="on" data-t="a">Signals</button><button data-t="b">Cloud</button><button data-t="c">Tools</button></nav>
+<section class="tab" data-t="a"><div class="card"><h3>Market watch (click to chart)</h3><div id="mw" class="m">connecting…</div></div>
+<div class="card"><h3>Checklist (latest closed candle)</h3><div id="chk" class="m">Loading…</div></div>
+<div class="card"><h3>Backtest</h3><div id="stats"></div></div></section>
+<section class="tab" data-t="b" hidden><div class="card"><h3>Inbox <span id="ib" class="y"></span></h3><div id="cj" class="m">Loading…</div>
+<p><button id="pz">Pause cloud alerts</button> <span id="pzs" class="m"></span></p><button id="mark">Mark all read</button> <button id="pop">Enable popups</button></div>
+<div class="card"><h3>Performance (paper, selected strategy)</h3><div id="pf" class="m">Loading…</div></div></section>
+<section class="tab" data-t="c" hidden><div class="card"><details><summary>Settings (V3 rules)</summary><div id="sf"></div><button id="ap">Apply</button> <button id="rst">Reset</button></details>
+<details><summary>Telegram alerts (this browser)</summary><div class="row"><span>Bot token</span><input id="tok" style="width:150px"></div><div class="row"><span>Chat ID</span><input id="chat" style="width:150px"></div><button id="tgt">Send test</button></details>
 <details><summary>Demo bot (demo accounts only)</summary>
 <div class="row"><span>PAT token</span><input id="bt" type="password" style="width:150px"></div>
 <div class="row"><span>App ID</span><input id="ba" style="width:150px"></div>
 <div class="row"><span>Demo account ID</span><input id="bid" style="width:150px"></div>
-<div class="row"><span>Stake / currency</span><span><input id="bs" value="1" style="width:50px"> <input id="bc" value="USD" style="width:50px"></span></div>
+<div class="row"><span>Stake / currency</span><span><input id="bs" value="1" style="width:50px"> <input id="bc" value="USD" style="width:55px"></span></div>
 <div class="row"><span>Expiry (minutes)</span><input id="bd" value="10"></div>
 <div class="row"><span>Rise contract type</span><select id="bm"><option value="CALL">CALL = Rise (classic)</option><option value="PUT">PUT = Rise (as one new doc says)</option></select></div>
-<div class="row"><span>Auto-trade signals</span><input id="bauto" type="checkbox"></div>
+<div class="row"><span>Auto-trade V3 signals</span><input id="bauto" type="checkbox"></div>
 <button id="bacc">Find account ID</button> <button id="brise">Test Rise</button> <button id="bfall">Test Fall</button>
 <div id="bpos" class="m"></div><p id="bmsg" class="m" style="word-break:break-all"></p></details>
-<details open><summary>Inbox <span id="ib" class="y"></span></summary><div id="cj" class="m">Loading…</div><p><button id="pz">Pause cloud alerts</button> <span id="pzs" class="m"></span></p><button id="mark">Mark all read</button> <button id="pop">Enable popups</button></details>
-<details open><summary>Performance (paper, from cloud signals)</summary><div id="pf" class="m">Loading…</div></details>
 <details><summary>Account (sync devices)</summary><div class="row"><span>Email</span><input id="em" style="width:170px"></div><div class="row"><span>Password</span><input id="pw" type="password" style="width:170px"></div><button id="lg">Log in</button> <button id="su">Sign up</button> <button id="lo">Log out</button><p id="acs" class="m"></p></details>
-<details open><summary>Journal (last 10)</summary><div id="jr"></div><button id="csv">Download CSV</button></details>
-<h3>Backtest (last ~17 days, demo logic)</h3><div id="stats"></div></div></div>
+<details open><summary>Journal (V3, this browser)</summary><div id="jr"></div><button id="csv">Download CSV</button></details></div></section></aside></div>
 <script type="module" src="/src/main.js"></script></body></html>
