@@ -6,14 +6,14 @@
 :root[data-theme=light]{--bg:#eef2f8;--panel:#fff;--p2:#f4f6fb;--line:#dde3ee;--tx:#1b2536;--mut:#66758d;--acc:#1a73e8;--up:#12936f;--dn:#d93a3a}
 :root[data-theme=terminal]{--bg:#030706;--panel:#07120d;--p2:#0a1a13;--line:#12301f;--tx:#9dffc9;--mut:#4fa37a;--acc:#35f59a;--up:#35f59a;--dn:#ff5f7a}
 *{box-sizing:border-box}body{margin:0;color:var(--tx);font:14px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;
- background:radial-gradient(900px 400px at 8% -8%,color-mix(in srgb,var(--acc) 14%,transparent),transparent),var(--bg);min-height:100vh}
+ background:radial-gradient(900px 400px at 8% -8%,color-mix(in srgb,var(--acc) 14%,transparent),transparent),var(--bg);min-height:100vh;padding-bottom:90px;overflow-x:hidden}
 #bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;background:color-mix(in srgb,var(--panel) 88%,transparent);
  border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;backdrop-filter:blur(8px)}
 .brand{font-weight:800;letter-spacing:.3px;background:linear-gradient(90deg,var(--acc),var(--up));-webkit-background-clip:text;background-clip:text;color:transparent}
 select,button,input{background:var(--p2);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit}
 button{cursor:pointer}button:hover{border-color:var(--acc)}button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
 label.tg{display:flex;gap:5px;align-items:center;color:var(--mut);font-size:13px}label.tg input{width:auto}
-#st{margin-left:auto;font-size:12px;color:var(--mut)}#st::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--up);margin-right:6px}
+#st{margin-left:auto;white-space:nowrap;font-size:12px;color:var(--mut)}#st::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--up);margin-right:6px}
 #wrap{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:12px;padding:12px}
 @media(max-width:960px){#wrap{grid-template-columns:1fr}}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:12px;box-shadow:0 6px 24px rgba(0,0,0,.18)}
@@ -35,13 +35,17 @@ details{margin:6px 0}summary{cursor:pointer;font-weight:600;padding:4px 0}[hidde
 <select id="theme"><option value="dark">Dark</option><option value="light">Light</option><option value="terminal">Terminal</option></select>
 <button id="clr">Clear S/R</button><button id="go" class="pri">Refresh</button><span id="st">idle</span></header>
 <div id="wrap"><div id="charts"><div class="card"><div id="main"></div></div><div class="card"><div id="rsi"></div></div></div>
-<aside id="side"><nav id="tabs"><button class="on" data-t="a">Signals</button><button data-t="b">Cloud</button><button data-t="c">Tools</button></nav>
+<aside id="side"><nav id="tabs"><button class="on" data-t="a">Signals</button><button data-t="b">Cloud</button><button data-t="d">Hound</button><button data-t="c">Tools</button></nav>
 <section class="tab" data-t="a"><div class="card"><h3>Market watch (click to chart)</h3><div id="mw" class="m">connecting…</div></div>
 <div class="card"><h3>Checklist (latest closed candle)</h3><div id="chk" class="m">Loading…</div></div>
 <div class="card"><h3>Backtest</h3><div id="stats"></div></div></section>
 <section class="tab" data-t="b" hidden><div class="card"><h3>Inbox <span id="ib" class="y"></span></h3><div id="cj" class="m">Loading…</div>
 <p><button id="pz">Pause cloud alerts</button> <span id="pzs" class="m"></span></p><button id="mark">Mark all read</button> <button id="pop">Enable popups</button></div>
 <div class="card"><h3>Performance (paper, selected strategy)</h3><div id="pf" class="m">Loading…</div></div></section>
+<section class="tab" data-t="d" hidden><div class="card"><h3>Hound: hunts every volatility index</h3>
+<p class="m">Sweeps all indices against the strategy you choose, then repeats every minute while this page stays open. A bell row means a full signal: sound, popup and Telegram (if set up in Tools).</p>
+<select id="hs"><option value="ALL">Any strategy</option><option value="V3">V3</option><option value="S1">S1</option><option value="S2A">S2A</option><option value="S2B">S2B</option></select> <button id="hgo" class="pri">Start hunting</button>
+<p id="hst" class="m">Resting</p><div id="hr"></div></div></section>
 <section class="tab" data-t="c" hidden><div class="card"><details><summary>Settings (V3 rules)</summary><div id="sf"></div><button id="ap">Apply</button> <button id="rst">Reset</button></details>
 <details><summary>Telegram alerts (this browser)</summary><div class="row"><span>Bot token</span><input id="tok" style="width:150px"></div><div class="row"><span>Chat ID</span><input id="chat" style="width:150px"></div><button id="tgt">Send test</button></details>
 <details><summary>Demo bot (demo accounts only)</summary>

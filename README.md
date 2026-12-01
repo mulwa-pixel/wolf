@@ -67,3 +67,6 @@ Pick a strategy in the toolbar. The checklist and backtest follow the playbook; 
 1. SQL Editor: run **PART A4** of `supabase/schema.sql` (adds a strategy column and moves the scan to every minute).
 2. `npm run sync`, then `npx supabase functions deploy scan --no-verify-jwt` and `npx supabase functions deploy tgbot --no-verify-jwt`.
 3. Push to GitHub. Themes (Dark/Light/Terminal), overlay toggles and Signals/Cloud/Tools tabs are in the new `index.html`.
+
+# Part 7 – Hound + stability
+New **Hound** tab (all volatility indices). Data loading now retries automatically and the page reconnects when you return to the tab. Cloud: to hunt more markets 24/7 run `npx supabase secrets set SCAN_SYMBOLS=1HZ75V,1HZ100V,R_75` (a few at a time; each adds scanning time), then redeploy `scan`.

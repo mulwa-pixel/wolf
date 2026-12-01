@@ -3,6 +3,7 @@ import { fetchAll } from "./data.js";
 import { initBot, trade } from "./bot.js";
 import { signals, login, logout, user, push, pull, getPaused, setPaused } from "./cloud.js";
 import { prepare2, backtest2, STRATS } from "./strategies2.js";
+import { ALL, TOT, check } from "./hound.js";
 import { donchian } from "./indicators.js";
 import { CFG, prepare, evaluate, backtest } from "./strategy.js";
 
@@ -10,6 +11,7 @@ const $ = id => document.getElementById(id);
 const ls = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const sv = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 const sym = () => $("sym").value;
+$("sym").innerHTML = ALL.map(([s, n]) => `<option value="${s}">${n}</option>`).join(""); $("sym").value = "1HZ75V";
 Object.assign(CFG, ls("cfg", {}));
 
 const th = { autoSize: true, layout: { background: { color: "#0f1419" }, textColor: "#d1d4dc" },
@@ -136,14 +138,14 @@ $("lo").onclick = () => { logout(); who(); };
 who(); setInterval(() => user() && push(), 60000);
 
 // ---- market watch (live prices, several indices) ----
-const WATCH = [["1HZ10V", "Vol 10 (1s)"], ["1HZ25V", "Vol 25 (1s)"], ["1HZ50V", "Vol 50 (1s)"], ["1HZ75V", "Vol 75 (1s)"], ["1HZ100V", "Vol 100 (1s)"]];
-const px = {}, p0 = {};
+const WATCH = ALL;
+const px = {}, p0 = {}; let wWs;
 function drawWatch() {
   $("mw").innerHTML = WATCH.map(([s, n]) => { const p = px[s], d = p ? (p - p0[s]) / p0[s] * 100 : 0;
     return `<div class="row" data-s="${s}" style="cursor:pointer"><span>${n}</span><span class="${d >= 0 ? "y" : "n"}">${p ? p.toFixed(2) : "…"} ${d >= 0 ? "▲" : "▼"}${Math.abs(d).toFixed(2)}%</span></div>`; }).join("");
 }
 function watch() {
-  const ws = new WebSocket("wss://api.derivws.com/trading/v1/options/ws/public");
+  const ws = wWs = new WebSocket("wss://api.derivws.com/trading/v1/options/ws/public");
   ws.onopen = () => WATCH.forEach(([s]) => ws.send(JSON.stringify({ ticks: s, subscribe: 1 })));
   ws.onmessage = e => { const m = JSON.parse(e.data); if (m.msg_type !== "tick") return;
     const t = m.tick, s = t.symbol || t.underlying_symbol; px[s] = +t.quote; if (!(s in p0)) p0[s] = +t.quote; drawWatch(); };
@@ -158,7 +160,9 @@ addEventListener("offline", () => { $("st").textContent = "offline – resumes w
 if ("serviceWorker" in navigator && import.meta.env.PROD) navigator.serviceWorker.register("/sw.js");
 
 // ---- main run ----
+let runBusy = false;
 async function run() {
+  if (runBusy) return; runBusy = true;
   $("st").textContent = "loading…";
   try {
     const D = await fetchAll(sym()), P = prepare(D), c = P.M5.c, S = $("strat").value, P2 = S === "V3" ? null : prepare2(D);
@@ -181,7 +185,7 @@ async function run() {
     $("pay").onchange = () => { sv("pay", +$("pay").value || 0.85); run(); };
     if (first) { first = false; main.timeScale().setVisibleLogicalRange({ from: c.length - 150, to: c.length + 5 }); }
     cloud(); $("st").textContent = "updated " + new Date().toLocaleTimeString();
-  } catch (e) { $("st").textContent = "Error: " + e.message; }
+  } catch (e) { $("st").textContent = "Error: " + e.message + " – retrying…"; setTimeout(run, 8000); } finally { runBusy = false; }
 }
 
 // ---- live forming candle; a new 5M candle triggers a full re-check ----
@@ -196,3 +200,39 @@ function live() {
 $("sym").onchange = () => { liveWs && liveWs.close(); liveWs = null; liveC = null; first = true; drawSR(); run().then(live); };
 initBot(sym); $("strat").value = ls("strat", "V3"); $("strat").onchange = () => { sv("strat", $("strat").value); run(); };
 $("go").onclick = run; drawSR(); run().then(live); setInterval(run, 300000);
+
+// ---- coming back to the tab: reconnect everything (browsers freeze sockets in background tabs) ----
+document.addEventListener("visibilitychange", () => { if (document.hidden) return;
+  wWs && wWs.close(); liveWs && liveWs.close(); run(); cloud(); });
+
+// ---- the Hound ----
+let hunting = false; const seenSig = new Set(), sleep = ms => new Promise(r => setTimeout(r, ms));
+function alertHound(name, s, dir) {
+  const msg = `Hound: ${s} ${dir > 0 ? "RISE" : "FALL"} on ${name}`;
+  try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(); o.connect(a.destination); o.frequency.value = 880; o.start(); o.stop(a.currentTime + 0.25); } catch (_) {}
+  if ("Notification" in window && Notification.permission === "granted") new Notification("Hound", { body: msg });
+  tg(msg);
+}
+function renderHound(rows, bad) {
+  rows.sort((a, b) => (b.sig - a.sig) || (b.ok / b.tot - a.ok / a.tot));
+  $("hr").innerHTML = rows.slice(0, 14).map(r => `<div class="row" style="${r.sig ? "background:color-mix(in srgb,var(--up) 16%,transparent);" : ""}"><span>${r.sig ? "🔔 " : ""}${r.name} · ${r.s}</span>
+    <span class="${r.sig ? "y" : "m"}">${r.sig ? (r.dir > 0 ? "RISE" : "FALL") : r.ok + "/" + r.tot + (r.dir ? (r.dir > 0 ? " ▲" : " ▼") : "")}</span></div>`).join("")
+    + (bad.length ? `<p class="m">No data: ${bad.join(", ")}</p>` : "");
+}
+async function sweep() {
+  const want = $("hs").value, rows = [], bad = [];
+  for (const [sym, name] of ALL) {
+    if (!hunting) return; $("hst").textContent = "Sniffing " + name + "…";
+    try { const { res, t } = await check(sym);
+      for (const s of Object.keys(res)) { const r = res[s]; if (!r || (want !== "ALL" && want !== s)) continue;
+        rows.push({ name, s, dir: r.dir, sig: r.signal, ok: r.checks.filter(x => x.ok === true).length, tot: TOT[s] });
+        if (r.signal && !seenSig.has(sym + s + t[s])) { seenSig.add(sym + s + t[s]); alertHound(name, s, r.dir); } }
+    } catch (e) { bad.push(name); }
+    renderHound(rows, bad); await sleep(300);
+  }
+}
+$("hgo").onclick = async () => {
+  if (hunting) { hunting = false; $("hgo").textContent = "Start hunting"; $("hst").textContent = "Resting"; return; }
+  hunting = true; $("hgo").textContent = "Stop hunting";
+  while (hunting) { await sweep(); for (let i = 60; i > 0 && hunting; i--) { $("hst").textContent = `Resting ${i}s, then sweeping again…`; await sleep(1000); } }
+};
