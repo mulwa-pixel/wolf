@@ -18,8 +18,7 @@ export function prepare(d) {
     i15.push(a); i1.push(b); }
   return { M5, M15, H1, i15, i1 };
 }
-const recent = (arr, j, n) => { const r = [];
-  for (let x = arr.length - 1; x >= 0 && r.length < n; x--) if (arr[x].conf <= j) r.push(arr[x]); return r; };
+const recent = (arr, j, n) => { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m].conf <= j) lo = m + 1; else hi = m; } return arr.slice(Math.max(0, lo - n), lo).reverse(); };
 const green = x => x.close > x.open, red = x => x.close < x.open;
 
 export function evaluate(P, i) {

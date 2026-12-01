@@ -9,7 +9,7 @@ export function prepare2(d) {
   return { M1: { ...mk(m1), piv: pivots(m1, 2) }, M5: mk(m5), M15: mk(m15), H1: mk(h1),
     i5: idxMap(m1, m5, 300), i15: idxMap(m1, m15, 900), i1h: idxMap(m1, h1, 3600) };
 }
-const recent = (arr, j, n) => { const r = []; for (let x = arr.length - 1; x >= 0 && r.length < n; x--) if (arr[x].conf <= j) r.push(arr[x]); return r; };
+const recent = (arr, j, n) => { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m].conf <= j) lo = m + 1; else hi = m; } return arr.slice(Math.max(0, lo - n), lo).reverse(); };
 
 // 1M trigger: higher low (or lower high) + FIRST completed candle closing beyond the previous minor swing; no chasing
 function trigger(P, i, j5, dir, add) {

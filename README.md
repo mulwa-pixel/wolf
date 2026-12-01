@@ -70,3 +70,8 @@ Pick a strategy in the toolbar. The checklist and backtest follow the playbook; 
 
 # Part 7 – Hound + stability
 New **Hound** tab (all volatility indices). Data loading now retries automatically and the page reconnects when you return to the tab. Cloud: to hunt more markets 24/7 run `npx supabase secrets set SCAN_SYMBOLS=1HZ75V,1HZ100V,R_75` (a few at a time; each adds scanning time), then redeploy `scan`.
+
+# Part 8 – Lab, weekly report, MT5 look
+1. SQL Editor: run **PART A5** of `supabase/schema.sql` (weekly Telegram report, Sundays 21:00 Nairobi).
+2. `npm run sync`, then `npx supabase functions deploy report --no-verify-jwt`, `npx supabase functions deploy tgbot --no-verify-jwt`, `npx supabase functions deploy scan --no-verify-jwt`.
+3. New in the app: MT5 Dark theme (default), Bollinger overlay, MACD sub-window, Market state card, Lab tab (per-market stats + deep week-by-week backtest), status bar. Telegram: /report sends the weekly report on demand.

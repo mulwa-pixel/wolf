@@ -17,6 +17,7 @@ Deno.serve(async (req) => {
     await say(a.length ? a.map((x: any) => `${new Date(x.t * 1000).toISOString().slice(5, 16)} ${x.strategy} ${x.symbol} ${x.dir > 0 ? "Rise" : "Fall"} ${x.res || "open"}`).join("\n") : "No signals yet."); }
   else if (cmd === "/stats") { const a = (await rest("signals?order=t.desc&limit=200")).filter((x: any) => x.res === "W" || x.res === "L"), w = a.filter((x: any) => x.res === "W").length;
     await say(a.length ? `Last ${a.length} resolved: ${w} wins, ${a.length - w} losses, win rate ${(100 * w / a.length).toFixed(1)}%` : "No resolved signals yet."); }
-  else await say("Commands: /status /signals /stats /pause /resume");
+  else if (cmd === "/report") { await fetch(BASE + "/functions/v1/report", { headers: { apikey: K } }); }
+  else await say("Commands: /status /signals /stats /report /pause /resume");
   return new Response("ok");
 });

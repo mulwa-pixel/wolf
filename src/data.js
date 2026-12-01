@@ -25,3 +25,26 @@ export async function fetchAll(symbol = "1HZ75V", req = REQ, tries = 3) {
   }
   throw err;
 }
+
+// Deep history: pages backwards 5000 candles at a time over ONE connection.
+export async function fetchDeep(symbol, days, grans, onProg) {
+  const ws = await new Promise((res, rej) => { const w = new WebSocket(URL); w.onopen = () => res(w); w.onerror = () => rej(new Error("connection failed")); });
+  let rid = 0;
+  const ask = msg => new Promise((res, rej) => { const id = ++rid, t = setTimeout(() => rej(new Error("timed out")), 30000);
+    ws.onmessage = e => { const m = JSON.parse(e.data); if (m.echo_req?.req_id !== id) return; clearTimeout(t); m.error ? rej(new Error(m.error.message)) : res(m); };
+    ws.send(JSON.stringify({ ...msg, req_id: id })); });
+  const out = {};
+  try {
+    for (const g of grans) {
+      const need = Math.ceil(days * 86400 / g); let all = [], end = "latest";
+      while (all.length < need) {
+        const m = await ask({ ticks_history: symbol, end, count: Math.min(5000, need - all.length), style: "candles", granularity: g });
+        let page = m.candles.map(x => ({ time: x.epoch, open: +x.open, high: +x.high, low: +x.low, close: +x.close }));
+        if (end === "latest") page = page.slice(0, -1);
+        if (!page.length) break; all = page.concat(all); end = page[0].time - 1; onProg && onProg(g, all.length, need);
+      }
+      out[g] = all;
+    }
+  } finally { ws.close(); }
+  return out;
+}

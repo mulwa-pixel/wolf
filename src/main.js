@@ -1,10 +1,10 @@
 import { createChart } from "lightweight-charts";
-import { fetchAll } from "./data.js";
+import { fetchAll, fetchDeep } from "./data.js";
 import { initBot, trade } from "./bot.js";
 import { signals, login, logout, user, push, pull, getPaused, setPaused } from "./cloud.js";
 import { prepare2, backtest2, STRATS } from "./strategies2.js";
 import { ALL, TOT, check } from "./hound.js";
-import { donchian } from "./indicators.js";
+import { donchian, macd } from "./indicators.js";
 import { CFG, prepare, evaluate, backtest } from "./strategy.js";
 
 const $ = id => document.getElementById(id);
@@ -23,22 +23,30 @@ const l10 = main.addLineSeries({ color: "#f0b90b", lineWidth: 1, priceLineVisibl
 const l20 = main.addLineSeries({ color: "#3b9cff", lineWidth: 2, priceLineVisible: false });
 const dOpt = { color: "#ff9800", lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false };
 const dU = main.addLineSeries(dOpt), dL = main.addLineSeries(dOpt);
+const bO = { color: "#b57bff", lineWidth: 1, priceLineVisible: false, lastValueVisible: false }, bU = main.addLineSeries(bO), bM = main.addLineSeries({ ...bO, lineStyle: 2 }), bL = main.addLineSeries(bO);
+const mc = createChart($("macd"), th), mh = mc.addHistogramSeries({ priceLineVisible: false }),
+  ml = mc.addLineSeries({ color: "#4da3ff", lineWidth: 1, priceLineVisible: false }), ms = mc.addLineSeries({ color: "#ff9800", lineWidth: 1, priceLineVisible: false });
+function bands(c, p = 20, k = 2) { const cl = c.map(x => x.close), mid = [], up = [], lo = [];
+  for (let i = 0; i < cl.length; i++) { if (i < p - 1) { mid.push(NaN); up.push(NaN); lo.push(NaN); continue; }
+    const s = cl.slice(i - p + 1, i + 1), mu = s.reduce((a, b) => a + b, 0) / p, sd = Math.sqrt(s.reduce((a, b) => a + (b - mu) ** 2, 0) / p); mid.push(mu); up.push(mu + k * sd); lo.push(mu - k * sd); }
+  return { mid, up, lo }; }
 const rl = rs.addLineSeries({ color: "#e0e0e0", priceLineVisible: false });
 [70, 50, 30].forEach(p => rl.createPriceLine({ price: p, color: "#556", lineStyle: 2, lineWidth: 1 }));
 let busy = false, first = true, liveC = null, liveWs = null;
 const sync = (a, b) => a.timeScale().subscribeVisibleLogicalRangeChange(r => {
   if (busy || !r) return; busy = true; b.timeScale().setVisibleLogicalRange(r); busy = false; });
-sync(main, rs); sync(rs, main);
+sync(main, rs); sync(rs, main); sync(main, mc); sync(mc, main);
 const line = (c, v) => c.map((x, i) => isNaN(v[i]) ? null : { time: x.time, value: v[i] }).filter(Boolean);
 
 // ---- themes, overlay toggles, tabs ----
-const THEMES = { dark: { bg: "#0e1626", tx: "#c9d4e5", gr: "#162033" }, light: { bg: "#ffffff", tx: "#1f2937", gr: "#e5e7eb" }, terminal: { bg: "#07120d", tx: "#8dffc0", gr: "#0e1f17" } };
+const THEMES = { mt5: { bg: "#1b1b1d", tx: "#c8c8c8", gr: "#262629" }, dark: { bg: "#0e1626", tx: "#c9d4e5", gr: "#162033" }, light: { bg: "#ffffff", tx: "#1f2937", gr: "#e5e7eb" }, terminal: { bg: "#07120d", tx: "#8dffc0", gr: "#0e1f17" } };
 function applyTheme() { const n = $("theme").value; sv("theme", n); document.documentElement.dataset.theme = n; const T = THEMES[n];
-  const o = { layout: { background: { color: T.bg }, textColor: T.tx }, grid: { vertLines: { color: T.gr }, horzLines: { color: T.gr } } }; main.applyOptions(o); rs.applyOptions(o); }
-$("theme").value = ls("theme", "dark"); $("theme").onchange = applyTheme; applyTheme();
-const tgl = ls("tgl", [true, false]); $("tE").checked = tgl[0]; $("tD").checked = tgl[1];
-const vis = () => { [l10, l20].forEach(s => s.applyOptions({ visible: $("tE").checked })); [dU, dL].forEach(s => s.applyOptions({ visible: $("tD").checked })); sv("tgl", [$("tE").checked, $("tD").checked]); };
-$("tE").onchange = $("tD").onchange = vis; vis();
+  const o = { layout: { background: { color: T.bg }, textColor: T.tx }, grid: { vertLines: { color: T.gr }, horzLines: { color: T.gr } } }; main.applyOptions(o); rs.applyOptions(o); mc.applyOptions(o); }
+$("theme").value = ls("theme", "mt5"); $("theme").onchange = applyTheme; applyTheme();
+const tgl = ls("tgl", [true, false, false, true]), IDS = ["tE", "tD", "tB", "tM"]; IDS.forEach((id, i) => $(id).checked = !!tgl[i]);
+const vis = () => { [l10, l20].forEach(s => s.applyOptions({ visible: $("tE").checked })); [dU, dL].forEach(s => s.applyOptions({ visible: $("tD").checked }));
+  [bU, bM, bL].forEach(s => s.applyOptions({ visible: $("tB").checked })); $("macdc").hidden = !$("tM").checked; sv("tgl", IDS.map(id => $(id).checked)); };
+IDS.forEach(id => $(id).onchange = vis); vis();
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
   document.querySelectorAll(".tab").forEach(t => t.hidden = t.dataset.t !== b.dataset.t); });
@@ -108,7 +116,7 @@ async function cloud() {
     $("ib").textContent = n ? `(${n} new)` : "";
     $("cj").innerHTML = a.map(x => `<div class="row"><span>${+x.t > seen ? "● " : ""}${new Date(x.t * 1000).toISOString().slice(5, 16)} ${x.strategy || "V3"} ${x.symbol} ${x.dir > 0 ? "Rise" : "Fall"}</span><span class="badge ${x.res}">${x.res || "…"}</span></div>`).join("") || "No signals yet";
     if (!firstInbox && n && "Notification" in window && Notification.permission === "granted") new Notification("V3 signal", { body: `${a[0].symbol} ${a[0].dir > 0 ? "Rise" : "Fall"}` });
-    firstInbox = false; perf(); pz();
+    firstInbox = false; perf(); pz(); mstats();
   } catch (e) { $("cj").textContent = "Error: " + e.message; }
 }
 async function perf() {
@@ -167,7 +175,12 @@ async function run() {
   try {
     const D = await fetchAll(sym()), P = prepare(D), c = P.M5.c, S = $("strat").value, P2 = S === "V3" ? null : prepare2(D);
     cs.setData(c); if (liveC && liveC.time > c[c.length - 1].time) cs.update(liveC);
-    l10.setData(line(c, P.M5.e10)); l20.setData(line(c, P.M5.e20)); const dn = donchian(c, 20); dU.setData(line(c, dn.up)); dL.setData(line(c, dn.lo)); rl.setData(line(c, P.M5.rsi));
+    l10.setData(line(c, P.M5.e10)); l20.setData(line(c, P.M5.e20)); const dn = donchian(c, 20); dU.setData(line(c, dn.up)); dL.setData(line(c, dn.lo));
+    const bb = bands(c); bU.setData(line(c, bb.up)); bM.setData(line(c, bb.mid)); bL.setData(line(c, bb.lo));
+    const mm = macd(c.map(x => x.close)); mh.setData(c.map((x, i) => ({ time: x.time, value: mm.h[i], color: mm.h[i] >= 0 ? "#2ebd85" : "#f6465d" }))); ml.setData(line(c, mm.m)); ms.setData(line(c, mm.s));
+    const L = c.length - 1, adx = P.M15.adx[P.i15[L]], a5 = P.M5.atr, av = a5.slice(-100).reduce((x, y) => x + y, 0) / 100, vr = a5[L] / av;
+    $("msx").innerHTML = [["Trend strength (ADX 15M)", isNaN(adx) ? "-" : adx.toFixed(1) + (adx >= 25 ? " Trending" : adx < 18 ? " Ranging" : " Mixed")],
+      ["Volatility (ATR 5M vs avg)", vr.toFixed(2) + "x " + (vr > 1.3 ? "expanding" : vr < 0.8 ? "quiet" : "normal")], ["RSI 5M", P.M5.rsi[L].toFixed(1)]].map(([k, v]) => `<div class="row"><span>${k}</span><span>${v}</span></div>`).join(""); rl.setData(line(c, P.M5.rsi));
     const bt = S === "V3" ? backtest(P, +ls("pay", 0.85)) : backtest2(P2, STRATS[S], +ls("pay", 0.85));
     cs.setMarkers(bt.tr.map(t => ({ time: S === "V3" ? t.time : t.time - t.time % 300, position: t.dir > 0 ? "belowBar" : "aboveBar",
       shape: t.dir > 0 ? "arrowUp" : "arrowDown", text: t.pending ? "…" : t.win ? "W" : "L",
@@ -236,3 +249,29 @@ $("hgo").onclick = async () => {
   hunting = true; $("hgo").textContent = "Stop hunting";
   while (hunting) { await sweep(); for (let i = 60; i > 0 && hunting; i--) { $("hst").textContent = `Resting ${i}s, then sweeping again…`; await sleep(1000); } }
 };
+
+// ---- per-market stats from cloud signals ----
+async function mstats() {
+  try { const a = await signals(3000), pay = +ls("pay", 0.85), g = {};
+    a.filter(x => x.res === "W" || x.res === "L").forEach(x => { const k = x.symbol + " · " + (x.strategy || "V3"); g[k] ??= { w: 0, l: 0 }; g[k][x.res === "W" ? "w" : "l"]++; });
+    const rows = Object.entries(g).map(([k, v]) => ({ k, n: v.w + v.l, wr: v.w / (v.w + v.l) })).sort((p, q) => q.n - p.n);
+    $("ms2").innerHTML = rows.map(r => `<div class="row"><span>${r.k}</span><span class="${r.n < 30 ? "m" : r.wr * (1 + pay) - 1 > 0 ? "y" : "n"}">${r.n} · ${(r.wr * 100).toFixed(0)}% · ${(r.wr * pay - (1 - r.wr)).toFixed(2)}${r.n < 30 ? " (too few)" : ""}</span></div>`).join("")
+      + (rows.length ? `<p class="m">Columns: trades · win rate · expectancy per stake. Grey = under 30 trades, not meaningful. Break-even ${(100 / (1 + pay)).toFixed(1)}%.</p>` : "No resolved signals yet.");
+  } catch (e) { $("ms2").textContent = "Error: " + e.message; }
+}
+// ---- deep backtest, week by week ----
+$("dgo").onclick = async () => {
+  const S = $("dst").value, days = +$("dd").value, pay = +ls("pay", 0.85), o = $("dr");
+  try { o.textContent = "Downloading history…";
+    const D = await fetchDeep(sym(), days, S === "V3" ? [300, 900, 3600] : [60, 300, 900, 3600], (g, n, t) => { o.textContent = `Downloading ${g / 60}m candles ${Math.min(100, Math.round(n / t * 100))}%…`; });
+    o.textContent = "Testing the rules…"; await sleep(30);
+    const bt = S === "V3" ? backtest(prepare(D), pay) : backtest2(prepare2(D), STRATS[S], pay), wk = {};
+    bt.tr.filter(t => !t.pending).forEach(t => { const k = Math.floor(t.time / 604800); wk[k] ??= { n: 0, w: 0 }; wk[k].n++; if (t.win) wk[k].w++; });
+    const f = x => (x * 100).toFixed(1) + "%";
+    o.innerHTML = Object.entries(wk).map(([k, v]) => `<div class="row"><span>Week of ${new Date(k * 604800000).toISOString().slice(0, 10)}</span><span>${v.n} trades · ${f(v.w / v.n)}</span></div>`).join("")
+      + `<div class="row"><b>Total ${sym()} ${S}</b><b>${bt.N} trades · ${f(bt.wr)}</b></div><div class="row"><span>Break-even / expectancy</span><span>${f(bt.be)} / ${bt.exp.toFixed(3)}</span></div><div class="row"><span>Longest losing streak</span><span>${bt.mx}</span></div>`
+      + `<p class="m">${bt.N < 100 ? "Under 100 trades: not enough to judge. " : ""}This is a test on past data, not a promise.</p>`;
+  } catch (e) { o.textContent = "Error: " + e.message; }
+};
+// ---- status bar ----
+setInterval(() => { $("sb1").textContent = navigator.onLine ? "● Connected" : "○ Offline"; $("sb2").textContent = sym() + " · " + $("strat").value; $("clk").textContent = new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC"; }, 1000);

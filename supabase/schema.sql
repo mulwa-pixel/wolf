@@ -40,3 +40,8 @@ select cron.unschedule('v3-scan');
 select cron.schedule('v3-scan', '* * * * *', $$
   select net.http_post(url := 'https://iaicsovyfydrhcdjpujd.supabase.co/functions/v1/scan',
     headers := '{"apikey":"sb_publishable_2gossK8LxinqiNYGS1wudw_Z_zl9fxi"}'::jsonb) $$);
+
+-- PART A5: weekly Telegram report, Sundays 18:00 UTC (21:00 Nairobi)
+select cron.schedule('weekly-report', '0 18 * * 0', $$
+  select net.http_post(url := 'https://iaicsovyfydrhcdjpujd.supabase.co/functions/v1/report',
+    headers := '{"apikey":"sb_publishable_2gossK8LxinqiNYGS1wudw_Z_zl9fxi"}'::jsonb) $$);
