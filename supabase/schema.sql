@@ -66,3 +66,15 @@ create policy "owner can tag" on signals for update to authenticated
 select cron.unschedule('v3-scan'); select cron.unschedule('weekly-report');
 select cron.schedule('v3-scan', '* * * * *', $$ select net.http_post(url := 'https://iaicsovyfydrhcdjpujd.supabase.co/functions/v1/scan', headers := '{"x-cron-secret":"YOUR-CRON-SECRET"}'::jsonb) $$);
 select cron.schedule('weekly-report', '0 18 * * 0', $$ select net.http_post(url := 'https://iaicsovyfydrhcdjpujd.supabase.co/functions/v1/report', headers := '{"x-cron-secret":"YOUR-CRON-SECRET"}'::jsonb) $$);
+
+-- PART A8: FIXES. Run once. Replace YOUR-EMAIL with the email you log in with.
+-- The owner check failed because the server role had no permission on app_owner. This grants it.
+grant usage on schema public to service_role;
+grant all on public.app_owner to service_role;
+insert into app_owner (uid) select id from auth.users where lower(email) = lower('YOUR-EMAIL') on conflict do nothing;
+select * from app_owner;   -- must show exactly 1 row (your user id). If it is empty, the email does not match an account.
+-- Demo trade log + server-side daily limit
+create table if not exists demo_trades (id bigserial primary key, at timestamptz default now(), symbol text, type text, stake numeric, contract_id text);
+alter table demo_trades enable row level security;
+grant all on public.demo_trades to service_role;
+grant usage, select on sequence public.demo_trades_id_seq to service_role;

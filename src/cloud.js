@@ -45,3 +45,8 @@ export async function notify(text) {
   const t = await token(); if (!t) return "Log in first (Tools > Account)";
   try { const r = await fetch(`${DEF.u}/functions/v1/notify`, { method: "POST", headers: hdr(t), body: JSON.stringify({ text }) }); return await r.text(); } catch (e) { return "Error: " + e.message; }
 }
+export async function callFn(name, body) {
+  const t = await token(); if (!t) throw new Error("Log in first (Tools > Account)");
+  const r = await fetch(`${DEF.u}/functions/v1/${name}`, { method: "POST", headers: hdr(t), body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({ error: "bad reply " + r.status })); if (j.error) throw new Error(j.error); return j;
+}

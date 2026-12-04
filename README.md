@@ -87,3 +87,9 @@ Git: work on a branch: `git checkout -b wolf-upgrade`, test on a Netlify preview
 
 # Part 11 – Charts, indicators, secure Telegram
 1. `npx supabase functions deploy notify --no-verify-jwt` (browser alerts now go through it; needs PART A7 run and you logged in as owner). 2. New toolbar: chart type, 1/2/4 charts (saved), Ichimoku, Stochastic. 3. Symbol list loads from Deriv when the API allows.
+
+# Part 12 – Fixes: owner check + server-side demo bot
+1. SQL Editor: edit then run **PART A8** (adds the missing permission, re-adds you as owner, creates demo_trades). `select * from app_owner` must show 1 row.
+2. `npx supabase secrets set DERIV_PAT=your-token DERIV_APP_ID=your-app-id DERIV_DEMO_ACCOUNT_ID=your-demo-account-id` (optional: MAX_STAKE=5 MAX_TRADES=5).
+3. `npx supabase functions deploy notify --no-verify-jwt` and `npx supabase functions deploy trade --no-verify-jwt`.
+4. Push to GitHub. Log in, Tools > Demo bot > Check connection, then Test Rise / Test Fall.

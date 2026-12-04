@@ -69,15 +69,13 @@ button.pri{background:var(--acc);border-color:var(--acc)}
 <section class="tab" data-t="c" hidden><div class="card"><details open><summary>Diagnostics</summary><div id="dg" class="m"></div></details>
 <details><summary>Settings (V3 rules)</summary><div id="sf"></div><button id="ap">Apply</button> <button id="rst">Reset</button></details>
 <details><summary>Telegram alerts</summary><p class="m">Sent by your Supabase function; no token is stored in this browser. Log in as the owner first.</p><button id="tgt">Send test</button></details>
-<details><summary>Demo bot (demo accounts only)</summary>
-<div class="row"><span>PAT token</span><input id="bt" type="password" style="width:150px"></div>
-<div class="row"><span>App ID</span><input id="ba" style="width:150px"></div>
-<div class="row"><span>Demo account ID</span><input id="bid" style="width:150px"></div>
+<details><summary>Demo bot (demo only, runs on your Supabase function)</summary>
+<p class="m">Your Deriv token is a Supabase secret, never stored in this browser. Log in as the owner first.</p>
 <div class="row"><span>Stake / currency</span><span><input id="bs" value="1" style="width:50px"> <input id="bc" value="USD" style="width:55px"></span></div>
 <div class="row"><span>Expiry (minutes)</span><input id="bd" value="10"></div>
 <div class="row"><span>Rise contract type</span><select id="bm"><option value="CALL">CALL = Rise (classic)</option><option value="PUT">PUT = Rise (as one new doc says)</option></select></div>
 <div class="row"><span>Auto-trade V3 signals</span><input id="bauto" type="checkbox"></div>
-<button id="bacc">Find account ID</button> <button id="brise">Test Rise</button> <button id="bfall">Test Fall</button>
+<button id="bping">Check connection</button> <button id="brise">Test Rise</button> <button id="bfall">Test Fall</button>
 <div id="bpos" class="m"></div><p id="bmsg" class="m" style="word-break:break-all"></p></details>
 <details><summary>Account (sync devices)</summary><div class="row"><span>Email</span><input id="em" style="width:170px"></div><div class="row"><span>Password</span><input id="pw" type="password" style="width:170px"></div><button id="lg">Log in</button> <button id="su">Sign up</button> <button id="lo">Log out</button><p id="acs" class="m"></p></details>
 <details open><summary>Journal (V3, this browser)</summary><div id="jr"></div><button id="csv">Download CSV</button></details></div></section></aside></div>
