@@ -45,3 +45,24 @@ select cron.schedule('v3-scan', '* * * * *', $$
 select cron.schedule('weekly-report', '0 18 * * 0', $$
   select net.http_post(url := 'https://iaicsovyfydrhcdjpujd.supabase.co/functions/v1/report',
     headers := '{"apikey":"sb_publishable_2gossK8LxinqiNYGS1wudw_Z_zl9fxi"}'::jsonb) $$);
+
+-- PART A6: reason tags on signals (logged-in users may change ONLY the tag column)
+alter table signals add column if not exists tag text;
+create policy "logged-in can tag" on signals for update to authenticated using (true) with check (true);
+grant update (tag) on public.signals to authenticated;
+
+-- PART A7: SECURITY. Run once. Replace YOUR-EMAIL (the account you signed up with) and YOUR-CRON-SECRET (invent a long random text).
+create table if not exists app_owner (uid uuid primary key);
+alter table app_owner enable row level security;
+create policy "own row" on app_owner for select to authenticated using (uid = auth.uid());
+grant select on app_owner to authenticated;
+insert into app_owner select id from auth.users where email = 'YOUR-EMAIL' on conflict do nothing;
+drop policy if exists "logged-in write controls" on controls;
+drop policy if exists "logged-in can tag" on signals;
+create policy "owner writes controls" on controls for all to authenticated
+  using (exists (select 1 from app_owner o where o.uid = auth.uid())) with check (exists (select 1 from app_owner o where o.uid = auth.uid()));
+create policy "owner can tag" on signals for update to authenticated
+  using (exists (select 1 from app_owner o where o.uid = auth.uid())) with check (exists (select 1 from app_owner o where o.uid = auth.uid()));
+select cron.unschedule('v3-scan'); select cron.unschedule('weekly-report');
+select cron.schedule('v3-scan', '* * * * *', $$ select net.http_post(url := 'https://iaicsovyfydrhcdjpujd.supabase.co/functions/v1/scan', headers := '{"x-cron-secret":"YOUR-CRON-SECRET"}'::jsonb) $$);
+select cron.schedule('weekly-report', '0 18 * * 0', $$ select net.http_post(url := 'https://iaicsovyfydrhcdjpujd.supabase.co/functions/v1/report', headers := '{"x-cron-secret":"YOUR-CRON-SECRET"}'::jsonb) $$);

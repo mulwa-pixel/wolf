@@ -4,10 +4,10 @@ import { prepare, evaluate, CFG } from "./strategy.js";
 import { prepare2, STRATS } from "./strategies2.js";
 const E = Deno.env, BASE = E.get("SUPABASE_URL")!, K = E.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const H = { apikey: K, Authorization: "Bearer " + K, "Content-Type": "application/json" };
-const rest = (p: string, o: any = {}) => fetch(`${BASE}/rest/v1/${p}`, { ...o, headers: { ...H, ...(o.headers || {}) } }).then(r => r.json());
+const rest = (p: string, o: any = {}) => fetch(`${BASE}/rest/v1/${p}`, { ...o, headers: { ...H, ...(o.headers || {}) } }).then(async r => { const t = await r.text(); try { return t ? JSON.parse(t) : []; } catch { return t; } });
 const tg = (text: string) => fetch(`https://api.telegram.org/bot${E.get("TG_TOKEN")}/sendMessage`, { method: "POST",
   headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: E.get("TG_CHAT"), text }) });
-const PAY = 0.85, REQ = [[60, 600], [300, 800], [900, 400], [3600, 250]], EXP: Record<string, number> = { V3: 10, S1: 3, S2A: 1, S2B: 2 };
+const PAY = 0.85, REQ = [[60, 600], [300, 800], [900, 400], [3600, 250]], EXP: Record<string, number> = { V3: 10, S1: 3, S2A: 1, S2B: 2 }, ACT: Record<string, number> = { V3: 300, S1: 180, S2A: 45, S2B: 90 };
 
 // V3: your document's limits. Playbook strategies: 1 open contract, max 5 trades, stop after 2 losses in a row, stop at -3 stakes.
 function limited(today: any[], s: string) {
@@ -18,6 +18,7 @@ function limited(today: any[], s: string) {
   return t.length >= 5 || tail >= 2 || pnl <= -3 || res.length < t.length;
 }
 Deno.serve(async (req) => {
+  const need = E.get("CRON_SECRET"); if (need && req.headers.get("x-cron-secret") !== need) return new Response("forbidden", { status: 403 });
   if (new URL(req.url).searchParams.get("test")) {
     if (!E.get("TG_TOKEN") || !E.get("TG_CHAT")) return new Response("TG_TOKEN or TG_CHAT secret is missing", { status: 500 });
     return new Response("Telegram says: " + await (await tg("Test alert: your cloud scanner can reach Telegram.")).text()); }
@@ -37,7 +38,7 @@ Deno.serve(async (req) => {
           body: JSON.stringify({ symbol: SYMBOL, strategy: s, t, dir: r.dir, entry: px, res: blocked ? "SKIP" : null }) });
         if (Array.isArray(rows) && rows.length) { out.push({ symbol: SYMBOL, strategy: s, blocked });
           await tg(blocked ? `${s}: signal SKIPPED by risk limits (${r.dir > 0 ? "RISE" : "FALL"} ${SYMBOL} @ ${px})`
-            : `${s}: ${r.dir > 0 ? "RISE" : "FALL"} signal ${SYMBOL} @ ${px}. Expiry ${EXP[s]} min. Check payout, then trade (demo).`); }
+            : `${s}: ${r.dir > 0 ? "RISE" : "FALL"} signal ${SYMBOL} @ ${px}. Candle closed ${new Date((t + (s === "V3" ? 300 : 60)) * 1000).toISOString().slice(11, 19)} UTC. Act within ${ACT[s]}s or skip. Expiry ${EXP[s]} min.`); }
       };
       for (let k = 1; k >= 0; k--) { const i = c.length - 1 - k; await handle("V3", evaluate(P, i), c[i].time, c[i].close); }
       for (const s of Object.keys(STRATS)) for (let k = 2; k >= 0; k--) { const i = m1.length - 1 - k; await handle(s, STRATS[s].evaluate(P2, i), m1[i].time, m1[i].close); }
@@ -48,5 +49,6 @@ Deno.serve(async (req) => {
           await rest(`signals?id=eq.${x.id}`, { method: "PATCH", body: JSON.stringify({ res: win ? "W" : "L" }) }); } }
     } catch (e) { out.push({ symbol: SYMBOL, error: String(e) }); }
   }
+  await rest("controls?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key: "last_scan", value: new Date().toISOString() }) });
   return new Response(JSON.stringify({ ok: true, out }));
 });

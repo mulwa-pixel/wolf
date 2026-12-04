@@ -1,7 +1,7 @@
 // Telegram commands: /status /signals /stats /pause /resume  (only from your own chat)
 const E = Deno.env, BASE = E.get("SUPABASE_URL")!, K = E.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const H = { apikey: K, Authorization: "Bearer " + K, "Content-Type": "application/json" };
-const rest = (p: string, o: any = {}) => fetch(`${BASE}/rest/v1/${p}`, { ...o, headers: { ...H, ...(o.headers || {}) } }).then(r => r.json());
+const rest = (p: string, o: any = {}) => fetch(`${BASE}/rest/v1/${p}`, { ...o, headers: { ...H, ...(o.headers || {}) } }).then(async r => { const t = await r.text(); try { return t ? JSON.parse(t) : []; } catch { return t; } });
 const say = (text: string) => fetch(`https://api.telegram.org/bot${E.get("TG_TOKEN")}/sendMessage`, { method: "POST",
   headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: E.get("TG_CHAT"), text }) });
 const setPause = (v: string) => rest("controls?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key: "paused", value: v }) });
@@ -17,7 +17,7 @@ Deno.serve(async (req) => {
     await say(a.length ? a.map((x: any) => `${new Date(x.t * 1000).toISOString().slice(5, 16)} ${x.strategy} ${x.symbol} ${x.dir > 0 ? "Rise" : "Fall"} ${x.res || "open"}`).join("\n") : "No signals yet."); }
   else if (cmd === "/stats") { const a = (await rest("signals?order=t.desc&limit=200")).filter((x: any) => x.res === "W" || x.res === "L"), w = a.filter((x: any) => x.res === "W").length;
     await say(a.length ? `Last ${a.length} resolved: ${w} wins, ${a.length - w} losses, win rate ${(100 * w / a.length).toFixed(1)}%` : "No resolved signals yet."); }
-  else if (cmd === "/report") { await fetch(BASE + "/functions/v1/report", { headers: { apikey: K } }); }
+  else if (cmd === "/report") { await fetch(BASE + "/functions/v1/report", { headers: { apikey: K, "x-cron-secret": E.get("CRON_SECRET") || "" } }); }
   else await say("Commands: /status /signals /stats /report /pause /resume");
   return new Response("ok");
 });

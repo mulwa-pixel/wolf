@@ -1,7 +1,8 @@
 // Weekly report to Telegram: per strategy and market, last 7 days. Scheduled Sundays; also /report in Telegram.
 const E = Deno.env, BASE = E.get("SUPABASE_URL")!, K = E.get("SUPABASE_SERVICE_ROLE_KEY")!, PAY = 0.85;
 const H = { apikey: K, Authorization: "Bearer " + K };
-Deno.serve(async () => {
+Deno.serve(async (req) => {
+  const need = E.get("CRON_SECRET"); if (need && req.headers.get("x-cron-secret") !== need) return new Response("forbidden", { status: 403 });
   const since = Math.floor(Date.now() / 1000) - 7 * 86400;
   const a = await (await fetch(`${BASE}/rest/v1/signals?t=gte.${since}&limit=5000`, { headers: H })).json();
   if (!Array.isArray(a)) return new Response("Database error: " + JSON.stringify(a), { status: 500 });

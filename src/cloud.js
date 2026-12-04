@@ -21,7 +21,7 @@ async function token() {
     try { sess = await auth("token?grant_type=refresh_token", { refresh_token: sess.refresh_token }); save(); } catch { logout(); return null; } }
   return sess.access_token;
 }
-const syncKey = k => ["cfg", "j3", "tz", "pay"].includes(k) || k.startsWith("sr_");
+const syncKey = k => ["cfg", "j3", "tz", "pay", "layout", "lay"].includes(k) || k.startsWith("sr_");
 export async function push() {
   const t = await token(); if (!t) return;
   const rows = Object.keys(localStorage).filter(syncKey).map(k => ({ user_id: sess.user.id, key: k, value: JSON.parse(localStorage.getItem(k)), updated: new Date().toISOString() }));
@@ -37,3 +37,11 @@ export async function getPaused() { const a = await (await fetch(`${DEF.u}/rest/
 export async function setPaused(v) { const t = await token(); if (!t) throw new Error("Log in first");
   const r = await fetch(`${DEF.u}/rest/v1/controls?on_conflict=key`, { method: "POST", headers: { ...hdr(t), Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key: "paused", value: v ? "1" : "0" }) });
   if (!r.ok) throw new Error("Could not change the switch"); }
+export async function setTag(id, tag) {
+  const t = await token(); if (!t) throw new Error("Log in (Tools > Account) to tag signals");
+  const r = await fetch(`${DEF.u}/rest/v1/signals?id=eq.${id}`, { method: "PATCH", headers: { ...hdr(t), Prefer: "return=minimal" }, body: JSON.stringify({ tag: tag || null }) });
+  if (!r.ok) throw new Error("Could not save the tag"); }
+export async function notify(text) {
+  const t = await token(); if (!t) return "Log in first (Tools > Account)";
+  try { const r = await fetch(`${DEF.u}/functions/v1/notify`, { method: "POST", headers: hdr(t), body: JSON.stringify({ text }) }); return await r.text(); } catch (e) { return "Error: " + e.message; }
+}

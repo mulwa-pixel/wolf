@@ -75,3 +75,15 @@ New **Hound** tab (all volatility indices). Data loading now retries automatical
 1. SQL Editor: run **PART A5** of `supabase/schema.sql` (weekly Telegram report, Sundays 21:00 Nairobi).
 2. `npm run sync`, then `npx supabase functions deploy report --no-verify-jwt`, `npx supabase functions deploy tgbot --no-verify-jwt`, `npx supabase functions deploy scan --no-verify-jwt`.
 3. New in the app: MT5 Dark theme (default), Bollinger overlay, MACD sub-window, Market state card, Lab tab (per-market stats + deep week-by-week backtest), status bar. Telegram: /report sends the weekly report on demand.
+
+# Part 9 – Signal age, price drift, reason tags
+1. SQL Editor: run **PART A6** of `supabase/schema.sql`.
+2. `npx supabase functions deploy scan --no-verify-jwt` (Telegram now shows candle-close time and how long you have to act).
+3. Inbox rows show FRESH/STALE age, price drift in ATR (flagged LATE past 0.5 ATR) and a reason-tag dropdown. You must be logged in (Tools > Account) to save tags. Edit the STALE seconds near the top of the inbox section in `src/main.js`.
+
+# Part 10 – WOLF upgrade (security, diagnostics, research metrics)
+Git: work on a branch: `git checkout -b wolf-upgrade`, test on a Netlify preview, then merge.
+1. SQL Editor: edit then run **PART A7** (your email + a cron secret). 2. `npx supabase secrets set CRON_SECRET=the-same-secret`. 3. Redeploy scan, report, tgbot (`--no-verify-jwt`). 4. `npm test` runs indicator tests.
+
+# Part 11 – Charts, indicators, secure Telegram
+1. `npx supabase functions deploy notify --no-verify-jwt` (browser alerts now go through it; needs PART A7 run and you logged in as owner). 2. New toolbar: chart type, 1/2/4 charts (saved), Ichimoku, Stochastic. 3. Symbol list loads from Deriv when the API allows.

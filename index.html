@@ -1,7 +1,8 @@
-<!DOCTYPE html><html lang="en" data-theme="mt5"><head><meta charset="utf-8">
+<!DOCTYPE html><html lang="en" data-theme="wolf"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg"><meta name="theme-color" content="#070d18"><title>Deriv Workstation</title>
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg"><meta name="theme-color" content="#07111F"><title>Deriv Workstation</title>
 <style>
+:root[data-theme=wolf]{--bg:#07111F;--panel:#101D2E;--p2:#16263b;--line:#1f3350;--tx:#d6e2f2;--mut:#7e93ad;--acc:#00D084;--up:#00D084;--dn:#F04452}
 :root[data-theme=mt5]{--bg:#121212;--panel:#1b1b1d;--p2:#262629;--line:#38383c;--tx:#d4d4d4;--mut:#8a8a90;--acc:#3b9cff;--up:#2ebd85;--dn:#f6465d}
 :root[data-theme=dark]{--bg:#070d18;--panel:#0e1626;--p2:#131d30;--line:#1d2a42;--tx:#d3dcec;--mut:#7f8fa9;--acc:#4da3ff;--up:#2ec4a0;--dn:#ff6b6b}
 :root[data-theme=light]{--bg:#eef2f8;--panel:#fff;--p2:#f4f6fb;--line:#dde3ee;--tx:#1b2536;--mut:#66758d;--acc:#1a73e8;--up:#12936f;--dn:#d93a3a}
@@ -36,15 +37,17 @@ details{margin:6px 0}summary{cursor:pointer;font-weight:600;padding:4px 0}[hidde
 button.pri{background:var(--acc);border-color:var(--acc)}
 #sb{position:fixed;left:0;right:0;bottom:0;height:24px;display:flex;gap:18px;align-items:center;padding:0 12px;background:var(--panel);border-top:1px solid var(--line);font-size:12px;color:var(--mut);z-index:6}
 #clk{margin-left:auto;margin-right:150px}
+#multi{display:none;gap:8px;grid-template-columns:1fr 1fr}#charts.nomain #multi{display:grid}#charts.nomain>.card{display:none}
+.mcell{background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:4px}.mc{height:34vh;min-height:220px}
 </style></head><body>
-<header id="bar"><span class="brand">◆ DERIV WORKSTATION</span>
+<header id="bar"><span class="brand">◆ WOLF · DERIV WORKSTATION</span>
 <select id="strat"><option value="V3">V3 Trend Continuation (5M)</option><option value="S1">S1 EMA + RSI + MACD (3 min)</option><option value="S2A">S2A Donchian (1 min)</option><option value="S2B">S2B Donchian (2 min)</option></select>
-<select id="sym"><option value="1HZ75V">Vol 75 (1s)</option><option value="1HZ10V">Vol 10 (1s)</option><option value="1HZ25V">Vol 25 (1s)</option><option value="1HZ50V">Vol 50 (1s)</option><option value="1HZ100V">Vol 100 (1s)</option><option value="R_75">Vol 75</option><option value="R_100">Vol 100</option></select>
+<select id="tf"><option value="60">M1</option><option value="300" selected>M5</option><option value="900">M15</option><option value="3600">H1</option></select><select id="sym"><option value="1HZ75V">Vol 75 (1s)</option><option value="1HZ10V">Vol 10 (1s)</option><option value="1HZ25V">Vol 25 (1s)</option><option value="1HZ50V">Vol 50 (1s)</option><option value="1HZ100V">Vol 100 (1s)</option><option value="R_75">Vol 75</option><option value="R_100">Vol 100</option></select>
 <select id="tz"><option>UTC</option><option>Africa/Nairobi</option><option>Europe/London</option><option>America/New_York</option><option>Asia/Tokyo</option></select>
 <label class="tg"><input type="checkbox" id="tE" checked>EMA 10/20</label><label class="tg"><input type="checkbox" id="tD">Donchian 20</label><label class="tg"><input type="checkbox" id="tB">Bollinger</label><label class="tg"><input type="checkbox" id="tM" checked>MACD</label>
-<select id="theme"><option value="mt5">MT5 Dark</option><option value="dark">Navy</option><option value="light">Light</option><option value="terminal">Terminal</option></select>
-<button id="clr">Clear S/R</button><button id="go" class="pri">Refresh</button><span id="st">idle</span></header>
-<div id="wrap"><div id="charts"><div class="card"><div id="main"></div></div><div class="card"><div id="rsi"></div></div><div class="card" id="macdc"><div id="macd"></div></div></div>
+<select id="theme"><option value="wolf">WOLF</option><option value="mt5">MT5 Dark</option><option value="dark">Navy</option><option value="light">Light</option><option value="terminal">Terminal</option></select>
+<select id="ct"><option value="c">Candles</option><option value="l">Line</option><option value="a">Area</option></select><select id="lay"><option value="1">1 chart</option><option value="2">2 charts</option><option value="4">4 charts</option></select><label class="tg"><input type="checkbox" id="tI">Ichimoku</label><label class="tg"><input type="checkbox" id="tS">Stoch</label><button id="shot">Screenshot</button><button id="fs">Fullscreen</button><button id="clr">Clear S/R</button><button id="go" class="pri">Refresh</button><span id="st">idle</span></header>
+<div id="wrap"><div id="charts"><div id="multi"></div><div class="card"><div id="main"></div></div><div class="card"><div id="rsi"></div></div><div class="card" id="macdc"><div id="macd"></div></div></div>
 <aside id="side"><nav id="tabs"><button class="on" data-t="a">Signals</button><button data-t="b">Cloud</button><button data-t="d">Hound</button><button data-t="e">Lab</button><button data-t="c">Tools</button></nav>
 <section class="tab" data-t="a"><div class="card"><h3>Market watch (click to chart)</h3><div id="mw" class="m">connecting…</div></div>
 <div class="card"><h3>Market state (15M trend, 5M volatility)</h3><div id="msx" class="m">…</div></div>
@@ -58,12 +61,14 @@ button.pri{background:var(--acc);border-color:var(--acc)}
 <select id="hs"><option value="ALL">Any strategy</option><option value="V3">V3</option><option value="S1">S1</option><option value="S2A">S2A</option><option value="S2B">S2B</option></select> <button id="hgo" class="pri">Start hunting</button>
 <p id="hst" class="m">Resting</p><div id="hr"></div></div></section>
 <section class="tab" data-t="e" hidden><div class="card"><h3>Per-market stats (cloud signals)</h3><div id="ms2" class="m">Loading…</div></div>
+<div class="card"><h3>Weekly review by reason tag</h3><div id="rv" class="m"></div><p class="m">Tag signals in the Inbox (Cloud tab), then read this on Sundays. Only "Entered late" and "Broke a rule" point to fixes in how you trade.</p></div>
 <div class="card"><h3>Deep backtest (current market)</h3><p class="m">Downloads weeks of history, then tests the rules week by week. 1-minute strategies download a lot, so allow up to a minute.</p>
 <select id="dst"><option value="V3">V3</option><option value="S1">S1</option><option value="S2A">S2A</option><option value="S2B">S2B</option></select>
 <select id="dd"><option value="7">7 days</option><option value="14">14 days</option><option value="30" selected>30 days</option><option value="60">60 days</option></select>
 <button id="dgo" class="pri">Run</button><div id="dr" class="m"></div></div></section>
-<section class="tab" data-t="c" hidden><div class="card"><details><summary>Settings (V3 rules)</summary><div id="sf"></div><button id="ap">Apply</button> <button id="rst">Reset</button></details>
-<details><summary>Telegram alerts (this browser)</summary><div class="row"><span>Bot token</span><input id="tok" style="width:150px"></div><div class="row"><span>Chat ID</span><input id="chat" style="width:150px"></div><button id="tgt">Send test</button></details>
+<section class="tab" data-t="c" hidden><div class="card"><details open><summary>Diagnostics</summary><div id="dg" class="m"></div></details>
+<details><summary>Settings (V3 rules)</summary><div id="sf"></div><button id="ap">Apply</button> <button id="rst">Reset</button></details>
+<details><summary>Telegram alerts</summary><p class="m">Sent by your Supabase function; no token is stored in this browser. Log in as the owner first.</p><button id="tgt">Send test</button></details>
 <details><summary>Demo bot (demo accounts only)</summary>
 <div class="row"><span>PAT token</span><input id="bt" type="password" style="width:150px"></div>
 <div class="row"><span>App ID</span><input id="ba" style="width:150px"></div>
@@ -76,5 +81,5 @@ button.pri{background:var(--acc);border-color:var(--acc)}
 <div id="bpos" class="m"></div><p id="bmsg" class="m" style="word-break:break-all"></p></details>
 <details><summary>Account (sync devices)</summary><div class="row"><span>Email</span><input id="em" style="width:170px"></div><div class="row"><span>Password</span><input id="pw" type="password" style="width:170px"></div><button id="lg">Log in</button> <button id="su">Sign up</button> <button id="lo">Log out</button><p id="acs" class="m"></p></details>
 <details open><summary>Journal (V3, this browser)</summary><div id="jr"></div><button id="csv">Download CSV</button></details></div></section></aside></div>
-<footer id="sb"><span id="sb1"></span><span id="sb2"></span><span id="clk"></span></footer>
+<footer id="sb"><span id="sb1"></span><span id="sbd"></span><span id="sbs"></span><span id="sbc"></span><span id="sb2"></span><span id="clk"></span></footer>
 <script type="module" src="/src/main.js"></script></body></html>
