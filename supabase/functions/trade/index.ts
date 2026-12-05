@@ -12,9 +12,19 @@ async function ownerError(req: Request) {
   if (!Array.isArray(o)) return "Database error: " + JSON.stringify(o);
   return o.length ? "" : "not the owner";
 }
+const AH = () => ({ Authorization: "Bearer " + E.get("DERIV_PAT"), "Deriv-App-ID": E.get("DERIV_APP_ID") || "", "Content-Type": "application/json" });
+async function accounts() { // GET /trading/v1/options/accounts
+  const r = await fetch(`${API}/accounts`, { headers: AH() }), j = await r.json();
+  if (!r.ok) throw new Error("Accounts: " + JSON.stringify(j).slice(0, 250));
+  return (j.data || []).map((a: any) => ({ account_id: a.account_id, account_type: a.account_type, balance: a.balance, currency: a.currency, status: a.status })); }
+async function demoId() { // demo only: the chosen account must be of type "demo"
+  const list = await accounts(), want = E.get("DERIV_DEMO_ACCOUNT_ID");
+  const a = want ? list.find((x: any) => x.account_id === want) : list.find((x: any) => x.account_type === "demo" && x.status === "active");
+  if (!a) throw new Error("No matching demo account found for this token");
+  if (a.account_type !== "demo") throw new Error("That account is not a demo account - blocked");
+  return a.account_id; }
 async function demoSocket() {
-  const r = await fetch(`${API}/accounts/${E.get("DERIV_DEMO_ACCOUNT_ID")}/otp`, { method: "POST",
-    headers: { Authorization: "Bearer " + E.get("DERIV_PAT"), "Deriv-App-ID": E.get("DERIV_APP_ID") || "", "Content-Type": "application/json" } });
+  const r = await fetch(`${API}/accounts/${await demoId()}/otp`, { method: "POST", headers: AH() });
   const j = await r.json(), d = j.data || j;
   const otp = d.otp || (d.url ? new URL(d.url).searchParams.get("otp") : null);
   if (!otp) throw new Error("No OTP in reply: " + JSON.stringify(j).replace(/"otp":"[^"]+"/g, '"otp":"..."').slice(0, 300));
@@ -32,6 +42,7 @@ Deno.serve(async (req) => {
   const bad = await ownerError(req); if (bad) return J({ error: bad }, 403);
   const b = await req.json(); let ws: WebSocket | null = null;
   try {
+    if (b.mode === "accounts") return J({ accounts: await accounts() });
     if (b.mode !== "status" && b.mode !== "ping") { // risk limits are enforced here, server-side
       const d0 = new Date(); d0.setUTCHours(0, 0, 0, 0);
       const today = await db(`demo_trades?at=gte.${d0.toISOString()}`);
@@ -41,7 +52,8 @@ Deno.serve(async (req) => {
     if (b.mode === "status") { const o = (await ask(ws, { proposal_open_contract: 1, contract_id: b.contract_id }, "proposal_open_contract")).proposal_open_contract || {};
       return J({ sold: !!o.is_sold, profit: o.profit, status: o.status }); }
     const stake = Math.min(+b.stake || 1, +(E.get("MAX_STAKE") || 5)), type = b.type === "PUT" ? "PUT" : "CALL";
-    const p = await ask(ws, { proposal: 1, amount: stake, basis: "stake", contract_type: type, currency: b.currency || "USD", duration: +b.minutes || 10, duration_unit: "m", underlying_symbol: b.symbol }, "proposal");
+    const secs = Math.round((+b.minutes || 10) * 60), unit = secs % 60 === 0 ? "m" : "s", dur = unit === "m" ? secs / 60 : secs; // whole minutes, or seconds (e.g. 0.35 min = 21 s)
+    const p = await ask(ws, { proposal: 1, amount: stake, basis: "stake", contract_type: type, currency: b.currency || "USD", duration: dur, duration_unit: unit, underlying_symbol: b.symbol }, "proposal");
     const buy = await ask(ws, { buy: p.proposal.id, price: p.proposal.ask_price }, "buy");
     await db("demo_trades", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ symbol: b.symbol, type, stake, contract_id: String(buy.buy.contract_id) }) });
     return J({ ok: true, contract_id: buy.buy.contract_id, type, stake });

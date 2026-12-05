@@ -12,15 +12,16 @@ async function refreshPos() { const p = POS(); let ch = false;
 export function initBot(symFn) {
   getSym = symFn;
   ["b_bt", "b_ba", "b_bid", "tok", "chat"].forEach(k => localStorage.removeItem(k)); // wipe old secrets saved by earlier versions
-  ["bs", "bc", "bd", "bm"].forEach(f => { const e = $(f), v = ls("b_" + f, null); if (v !== null) e.value = v; e.onchange = () => localStorage.setItem("b_" + f, JSON.stringify(e.value)); });
+  ["bs", "bc", "bd", "bu", "bm"].forEach(f => { const e = $(f), v = ls("b_" + f, null); if (v !== null) e.value = v; e.onchange = () => localStorage.setItem("b_" + f, JSON.stringify(e.value)); });
   $("bauto").checked = ls("bauto", false); $("bauto").onchange = () => localStorage.setItem("bauto", JSON.stringify($("bauto").checked));
+  $("bacc").onclick = async () => { try { say("loading accounts…"); const r = await callFn("trade", { mode: "accounts" }); say(r.accounts.map(a => `${a.account_id} ${a.account_type} ${a.balance} ${a.currency} ${a.status}`).join(" | ")); } catch (e) { say("Error: " + e.message); } };
   $("bping").onclick = async () => { try { say("checking…"); say(JSON.stringify(await callFn("trade", { mode: "ping" }))); } catch (e) { say("Error: " + e.message); } };
   $("brise").onclick = () => trade(1); $("bfall").onclick = () => trade(-1);
   renderPos(); setInterval(refreshPos, 20000);
 }
 export async function trade(dir) {
-  const rise = $("bm").value, type = dir > 0 ? rise : rise === "CALL" ? "PUT" : "CALL"; say("placing demo trade…");
-  try { const r = await callFn("trade", { type, symbol: getSym(), stake: +$("bs").value, currency: $("bc").value.trim(), minutes: +$("bd").value });
+  const rise = $("bm").value, type = dir > 0 ? rise : rise === "CALL" ? "PUT" : "CALL"; const d = +$("bd").value; if (!Number.isInteger(d) || d < 1) { say("Expiry must be a whole number (choose sec for seconds)."); return; } say("placing demo trade…");
+  try { const r = await callFn("trade", { type, symbol: getSym(), stake: +$("bs").value, currency: $("bc").value.trim(), minutes: d, unit: $("bu").value });
     const p = POS(); p.push({ id: r.contract_id, type, sym: getSym(), sold: false, profit: null }); savePos(p); renderPos();
     say(`Bought ${type} #${r.contract_id}, stake ${r.stake}. Check the direction on Deriv.`);
   } catch (e) { say("Error: " + e.message); }

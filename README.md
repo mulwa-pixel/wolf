@@ -90,6 +90,14 @@ Git: work on a branch: `git checkout -b wolf-upgrade`, test on a Netlify preview
 
 # Part 12 – Fixes: owner check + server-side demo bot
 1. SQL Editor: edit then run **PART A8** (adds the missing permission, re-adds you as owner, creates demo_trades). `select * from app_owner` must show 1 row.
-2. `npx supabase secrets set DERIV_PAT=your-token DERIV_APP_ID=your-app-id DERIV_DEMO_ACCOUNT_ID=your-demo-account-id` (optional: MAX_STAKE=5 MAX_TRADES=5).
+2. `npx supabase secrets set DERIV_PAT=your-token DERIV_APP_ID=your-app-id (optional) DERIV_DEMO_ACCOUNT_ID=your-demo-account-id` (optional: MAX_STAKE=5 MAX_TRADES=5).
 3. `npx supabase functions deploy notify --no-verify-jwt` and `npx supabase functions deploy trade --no-verify-jwt`.
 4. Push to GitHub. Log in, Tools > Demo bot > Check connection, then Test Rise / Test Fall.
+
+# Part 13 – Demo account is found automatically (GET accounts); expiry must be a whole number (min or sec).
+
+# Part 13 – Troubleshooting
+Telegram 401 = bad TG_TOKEN secret. Scanner dot off = cron secret mismatch (see chat). Demo bot panel must show "Check connection" (no Demo account ID field) or the front-end is not deployed yet.
+
+# Part 13 – Troubleshooting
+Telegram 401 = bad TG_TOKEN secret. Scanner dot off = cron secret mismatch. Demo bot panel must show "Check connection" (no Demo account ID field) or the front-end is not deployed yet. Expiry accepts seconds (0.35 = 21 s).

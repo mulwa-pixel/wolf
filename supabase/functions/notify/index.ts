@@ -11,5 +11,5 @@ Deno.serve(async (req) => {
   const { text } = await req.json();
   const r = await fetch(`https://api.telegram.org/bot${E.get("TG_TOKEN")}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ chat_id: E.get("TG_CHAT"), text: String(text).slice(0, 500) }) });
-  return new Response(r.ok ? "sent" : "Telegram error " + r.status, { headers: cors });
+  return new Response(r.ok ? "sent" : "Telegram error " + r.status + ": " + (await r.text()).slice(0, 120), { headers: cors });
 });
