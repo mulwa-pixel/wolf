@@ -135,7 +135,7 @@ async function cloud() {
   } catch (e) { $("cj").textContent = "Error: " + e.message; }
 }
 async function perf() {
-  try { const a = (await signals(500)).filter(x => (x.strategy || "V3") === $("strat").value && (x.res === "W" || x.res === "L")).sort((x, y) => x.t - y.t), pay = +ls("pay", 0.85);
+  try { const a = (await signals(500)).filter(x => (x.strategy || "V3") === $("strat").value && (x.res === "W" || x.res === "L")).sort((x, y) => x.t - y.t), pay = +ls("pay", 0.88);
     let bal = 0, peak = 0, dd = 0, st = 0, mxs = 0, w = 0; const pts = [0];
     a.forEach(x => { if (x.res === "W") { w++; bal += pay; st = 0; } else { bal -= 1; st++; mxs = Math.max(mxs, st); } peak = Math.max(peak, bal); dd = Math.max(dd, peak - bal); pts.push(bal); });
     const lo = Math.min(...pts), hi = Math.max(...pts), sx = i => i / (pts.length - 1 || 1) * 320, sy = v => 75 - (v - lo) / ((hi - lo) || 1) * 70;
@@ -202,7 +202,7 @@ async function run() {
     const reg = adx >= 30 ? (e20 > e50 ? "Strong uptrend" : "Strong downtrend") : adx >= 20 ? (e20 > e50 ? "Weak uptrend" : "Weak downtrend") : vr > 1.4 ? "Volatility expansion" : vr < 0.7 ? "Volatility contraction" : adx < 18 ? "Range / consolidation" : "Uncertain / conflicting";
     $("msx").innerHTML = [["Regime (rules: ADX, 15M EMA20/50, ATR ratio)", reg], ["Trend strength (ADX 15M)", isNaN(adx) ? "-" : adx.toFixed(1) + (adx >= 25 ? " Trending" : adx < 18 ? " Ranging" : " Mixed")],
       ["Volatility (ATR 5M vs avg)", vr.toFixed(2) + "x " + (vr > 1.3 ? "expanding" : vr < 0.8 ? "quiet" : "normal")], ["RSI 5M", P.M5.rsi[L].toFixed(1)]].map(([k, v]) => `<div class="row"><span>${k}</span><span>${v}</span></div>`).join(""); rl.setData(line(cc, rsi(ccl)));
-    const bt = S === "V3" ? backtest(P, +ls("pay", 0.85)) : backtest2(P2, STRATS[S], +ls("pay", 0.85));
+    const bt = S === "V3" ? backtest(P, +ls("pay", 0.88)) : backtest2(P2, STRATS[S], +ls("pay", 0.88));
     cs.setMarkers(bt.tr.map(t => ({ time: t.time - t.time % +$("tf").value, position: t.dir > 0 ? "belowBar" : "aboveBar",
       shape: t.dir > 0 ? "arrowUp" : "arrowDown", text: t.pending ? "…" : t.win ? "W" : "L",
       color: t.pending ? "#aaa" : t.win ? "#26a69a" : "#ef5350" })));
@@ -211,12 +211,12 @@ async function run() {
       <span class="${k.ok === null ? "m" : k.ok ? "y" : "n"}">${k.ok === null ? "—" : k.ok ? "YES" : "NO"} ${k.val}</span></div>`).join("")
       + `<div class="row"><span>Rule confluence (not a win probability)</span><span>${r.checks.filter(k => k.ok === true).length}/${TOT[S]}</span></div><div class="row"><b>Signal now</b><b class="${r.signal ? "y" : "m"}">${r.signal ? (r.dir > 0 ? "RISE" : "FALL") : "none"}</b></div>` : "Not enough data";
     const f = x => (x * 100).toFixed(1) + "%";
-    $("stats").innerHTML = `<div class="row"><span>Payout (net per 1)</span><input id="pay" type="number" step="0.01" value="${ls("pay", 0.85)}"></div>`
+    $("stats").innerHTML = `<div class="row"><span>Payout (net per 1)</span><input id="pay" type="number" step="0.01" value="${ls("pay", 0.88)}"></div>`
       + [["Trades", bt.N], ["Wins", bt.w], ["Win rate", f(bt.wr)], ["Break-even", f(bt.be)],
       ["Expectancy / trade", bt.exp.toFixed(3) + " stakes"], ["Net", bt.net.toFixed(2) + " stakes"], ["Max losing streak", bt.mx]]
       .map(([a, b]) => `<div class="row"><span>${a}</span><span>${b}</span></div>`).join("")
       + `<p class="m">${S === "V3" ? "" : "1M history is only ~3.5 days, so expect very few trades. Journal/alerts are V3-only for now. "}Under ~100 trades proves nothing. Chart times: ${$("tz").value}.</p>`;
-    $("pay").onchange = () => { sv("pay", +$("pay").value || 0.85); run(); };
+    $("pay").onchange = () => { sv("pay", +$("pay").value || 0.88); run(); };
     if (first) { first = false; main.timeScale().setVisibleLogicalRange({ from: c.length - 150, to: c.length + 5 }); }
     cloud(); $("st").textContent = "updated " + new Date().toLocaleTimeString();
   } catch (e) { $("st").textContent = "Error: " + e.message + " – retrying…"; setTimeout(run, 8000); } finally { runBusy = false; }
@@ -273,7 +273,7 @@ $("hgo").onclick = async () => {
 
 // ---- per-market stats from cloud signals ----
 async function mstats() {
-  try { const a = await signals(3000), pay = +ls("pay", 0.85), g = {};
+  try { const a = await signals(3000), pay = +ls("pay", 0.88), g = {};
     a.filter(x => x.res === "W" || x.res === "L").forEach(x => { const k = x.symbol + " · " + (x.strategy || "V3"); g[k] ??= { w: 0, l: 0 }; g[k][x.res === "W" ? "w" : "l"]++; });
     const rows = Object.entries(g).map(([k, v]) => ({ k, n: v.w + v.l, wr: v.w / (v.w + v.l) })).sort((p, q) => q.n - p.n);
     const tg2 = {}; a.filter(x => x.tag && (x.res === "W" || x.res === "L")).forEach(x => { tg2[x.tag] ??= { w: 0, l: 0 }; tg2[x.tag][x.res === "W" ? "w" : "l"]++; });
@@ -284,7 +284,7 @@ async function mstats() {
 }
 // ---- deep backtest, week by week ----
 $("dgo").onclick = async () => {
-  const S = $("dst").value, days = +$("dd").value, pay = +ls("pay", 0.85), o = $("dr");
+  const S = $("dst").value, days = +$("dd").value, pay = +ls("pay", 0.88), o = $("dr");
   try { o.textContent = "Downloading history…";
     const D = await fetchDeep(sym(), days, S === "V3" ? [300, 900, 3600] : [60, 300, 900, 3600], (g, n, t) => { o.textContent = `Downloading ${g / 60}m candles ${Math.min(100, Math.round(n / t * 100))}%…`; });
     o.textContent = "Testing the rules…"; await sleep(30);
@@ -297,7 +297,7 @@ $("dgo").onclick = async () => {
   } catch (e) { o.textContent = "Error: " + e.message; }
 };
 // ---- status bar ----
-setInterval(() => { $("sb1").textContent = navigator.onLine ? "● Net" : "○ Offline"; statusExtra(); $("sb2").textContent = sym() + " · " + $("strat").value; $("clk").textContent = new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC"; }, 1000);
+setInterval(() => { $("sb1").innerHTML = navigator.onLine ? '<b class="y">●</b> Net' : '<b class="n">●</b> Offline'; statusExtra(); $("sb2").textContent = sym() + " · " + $("strat").value; $("clk").textContent = new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC"; }, 1000);
 
 $("tf").onchange = () => { liveWs && liveWs.close(); liveC = null; first = true; run(); };
 $("shot").onclick = () => { const a = document.createElement("a"); a.href = main.takeScreenshot().toDataURL("image/png"); a.download = `wolf-${sym()}-${Date.now()}.png`; a.click(); };
@@ -320,9 +320,10 @@ async function pingSb() { const t0 = performance.now();
 const ago = ms => ms < 90000 ? Math.round(ms / 1000) + "s" : ms < 5400000 ? Math.round(ms / 60000) + "m" : Math.round(ms / 3600000) + "h";
 function statusExtra() {
   const ta = diag.tick ? Date.now() - diag.tick : null, sa = diag.scan ? Date.now() - Date.parse(diag.scan) : null, up = wWs && wWs.readyState === 1 && ta !== null && ta < 15000;
-  $("sbd").textContent = (up ? "● Deriv " : "○ Deriv ") + (ta !== null ? ago(ta) : "-");
-  $("sbs").textContent = (diag.sbOk ? "● Supabase " + diag.sbMs + "ms" : "○ Supabase");
-  $("sbc").textContent = (sa !== null && sa < 180000 ? "● Scanner " : "○ Scanner ") + (sa !== null ? ago(sa) + " ago" : "-");
+  const dot = ok => `<b class="${ok ? "y" : "n"}">●</b> `;
+  $("sbd").innerHTML = dot(up) + "Deriv " + (ta !== null ? ago(ta) : "-");
+  $("sbs").innerHTML = dot(diag.sbOk) + "Supabase" + (diag.sbOk ? " " + diag.sbMs + "ms" : "");
+  $("sbc").innerHTML = dot(sa !== null && sa < 180000) + "Scanner " + (sa !== null ? ago(sa) + " ago" : "-");
   $("dg").innerHTML = [["Version", APP_VERSION], ["Browser online", navigator.onLine ? "yes" : "NO"], ["Deriv socket", (up ? "live" : "stale or down") + (ta !== null ? ", last tick " + ago(ta) : "")],
     ["Supabase", diag.sbOk ? "ok " + diag.sbMs + " ms" : "unreachable"], ["Scanner last run", diag.scan ? diag.scan.slice(0, 19).replace("T", " ") + " UTC (" + ago(sa) + " ago)" : "unknown"]]
     .map(([k, v]) => `<div class="row"><span>${k}</span><span>${v}</span></div>`).join("") + (diag.errs.length ? `<p class="n">Recent errors:<br>${diag.errs.slice(0, 5).join("<br>")}</p>` : '<p class="m">No errors this session.</p>');

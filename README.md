@@ -101,3 +101,6 @@ Telegram 401 = bad TG_TOKEN secret. Scanner dot off = cron secret mismatch (see 
 
 # Part 13 – Troubleshooting
 Telegram 401 = bad TG_TOKEN secret. Scanner dot off = cron secret mismatch. Demo bot panel must show "Check connection" (no Demo account ID field) or the front-end is not deployed yet. Expiry accepts seconds (0.35 = 21 s).
+
+# Part 14 – Scanner fix, demo bot per Deriv's template
+Cron returns 403 = secret mismatch. In SQL Editor run (use YOUR secret in both): `select cron.unschedule('v3-scan');` then re-run the `cron.schedule('v3-scan', ...)` line from PART A7, and `npx supabase secrets set CRON_SECRET=YOUR-SECRET`. Set Payout to 0.88 in the Backtest panel (saved value of 0.85 stays until you change it).
