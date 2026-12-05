@@ -7,7 +7,7 @@ const H = { apikey: K, Authorization: "Bearer " + K, "Content-Type": "applicatio
 const rest = (p: string, o: any = {}) => fetch(`${BASE}/rest/v1/${p}`, { ...o, headers: { ...H, ...(o.headers || {}) } }).then(async r => { const t = await r.text(); try { return t ? JSON.parse(t) : []; } catch { return t; } });
 const tg = (text: string) => fetch(`https://api.telegram.org/bot${E.get("TG_TOKEN")}/sendMessage`, { method: "POST",
   headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: E.get("TG_CHAT"), text }) });
-const PAY = 0.85, REQ = [[60, 600], [300, 800], [900, 400], [3600, 250]], EXP: Record<string, number> = { V3: 10, S1: 3, S2A: 1, S2B: 2 }, ACT: Record<string, number> = { V3: 300, S1: 180, S2A: 45, S2B: 90 };
+const PAY = 0.88, REQ = [[60, 600], [300, 800], [900, 400], [3600, 250]], EXP: Record<string, number> = { V3: 10, S1: 3, S2A: 1, S2B: 2 }, ACT: Record<string, number> = { V3: 300, S1: 180, S2A: 45, S2B: 90 };
 
 // V3: your document's limits. Playbook strategies: 1 open contract, max 5 trades, stop after 2 losses in a row, stop at -3 stakes.
 function limited(today: any[], s: string) {

@@ -27,9 +27,12 @@ async function demoSocket() {
   const r = await fetch(`${API}/accounts/${await demoId()}/otp`, { method: "POST", headers: AH() });
   const j = await r.json(), d = j.data || j;
   const otp = d.otp || (d.url ? new URL(d.url).searchParams.get("otp") : null);
-  if (!otp) throw new Error("No OTP in reply: " + JSON.stringify(j).replace(/"otp":"[^"]+"/g, '"otp":"..."').slice(0, 300));
+  if (!otp && !d.url) throw new Error("No OTP in reply: " + JSON.stringify(j).replace(/"otp":"[^"]+"/g, '"otp":"..."').slice(0, 300));
   // Always the DEMO gateway, whatever URL came back: a real account's OTP is refused there.
-  const ws = new WebSocket(`wss://api.derivws.com/trading/v1/options/ws/demo?otp=${otp}`);
+  // Deriv template: connect to the URL from the OTP reply (fresh OTP each time, valid 120 s, single use). Demo only:
+  const url = d.url && d.url.includes("/ws/demo") ? d.url : `wss://api.derivws.com/trading/v1/options/ws/demo?otp=${otp}`;
+  if (d.url && d.url.includes("/ws/real")) throw new Error("DERIV_DEMO_ACCOUNT_ID is a REAL account - blocked");
+  const ws = new WebSocket(url);
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error("demo socket failed - is DERIV_DEMO_ACCOUNT_ID a demo account?")); });
   return ws;
 }

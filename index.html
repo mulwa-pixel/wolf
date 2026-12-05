@@ -1,5 +1,11 @@
 <!DOCTYPE html><html lang="en" data-theme="wolf"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<script>
+/* early error catcher: shows any startup crash in the status text instead of leaving the page on "idle" */
+function showErr(m){var s=document.getElementById("st");if(s){s.textContent="JS error: "+m;s.style.color="#F04452";}}
+addEventListener("error",function(e){showErr(e.message+" ("+String(e.filename||"").split("/").pop()+":"+e.lineno+")");});
+addEventListener("unhandledrejection",function(e){showErr(String(e.reason&&e.reason.message||e.reason));});
+</script>
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg"><meta name="theme-color" content="#07111F"><title>Deriv Workstation</title>
 <style>
 :root[data-theme=wolf]{--bg:#07111F;--panel:#101D2E;--p2:#16263b;--line:#1f3350;--tx:#d6e2f2;--mut:#7e93ad;--acc:#00D084;--up:#00D084;--dn:#F04452}
@@ -39,6 +45,17 @@ button.pri{background:var(--acc);border-color:var(--acc)}
 #clk{margin-left:auto;margin-right:150px}
 #multi{display:none;gap:8px;grid-template-columns:1fr 1fr}#charts.nomain #multi{display:grid}#charts.nomain>.card{display:none}
 .mcell{background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:4px}.mc{height:34vh;min-height:220px}
+/* v2 polish */
+body{font-family:Inter,"Segoe UI",system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums}
+#bar{gap:6px 8px;padding:8px 14px}#bar select,#bar button{height:30px;padding:0 10px;transition:border-color .15s,background .15s}
+#bar label.tg{background:var(--p2);border:1px solid var(--line);border-radius:3px;padding:0 8px;height:30px}
+#bar label.tg:has(input:checked){border-color:var(--acc);color:var(--tx)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+#side{position:sticky;top:64px;align-self:start;max-height:calc(100vh - 100px);overflow-y:auto;padding-right:2px;scrollbar-width:thin}
+.card h3{border-left:3px solid var(--acc);padding-left:8px;border-bottom:0}
+.row{transition:background .12s}.row:hover{background:color-mix(in srgb,var(--acc) 7%,transparent)}
+#sb b{font-size:10px}#sb{gap:16px}
+@media(max-width:960px){#side{position:static;max-height:none}#bar{position:static}}
 </style></head><body>
 <header id="bar"><span class="brand">◆ WOLF · DERIV WORKSTATION</span>
 <select id="strat"><option value="V3">V3 Trend Continuation (5M)</option><option value="S1">S1 EMA + RSI + MACD (3 min)</option><option value="S2A">S2A Donchian (1 min)</option><option value="S2B">S2B Donchian (2 min)</option></select>
@@ -72,10 +89,10 @@ button.pri{background:var(--acc);border-color:var(--acc)}
 <details><summary>Demo bot (demo only, runs on your Supabase function)</summary>
 <p class="m">Your Deriv token is a Supabase secret, never stored in this browser. Log in as the owner first.</p>
 <div class="row"><span>Stake / currency</span><span><input id="bs" value="1" style="width:50px"> <input id="bc" value="USD" style="width:55px"></span></div>
-<div class="row"><span>Expiry (minutes)</span><input id="bd" value="10"></div>
-<div class="row"><span>Rise contract type</span><select id="bm"><option value="CALL">CALL = Rise (classic)</option><option value="PUT">PUT = Rise (as one new doc says)</option></select></div>
+<div class="row"><span>Expiry</span><span><input id="bd" value="10" style="width:50px"> <select id="bu"><option value="m">min</option><option value="s">sec</option></select></span></div>
+<div class="row"><span>Rise contract type</span><select id="bm"><option value="CALL">CALL = Rise, PUT = Fall (confirmed on Deriv)</option></select></div>
 <div class="row"><span>Auto-trade V3 signals</span><input id="bauto" type="checkbox"></div>
-<button id="bping">Check connection</button> <button id="brise">Test Rise</button> <button id="bfall">Test Fall</button>
+<button id="bacc">Show accounts</button> <button id="bping">Check connection</button> <button id="brise">Test Rise</button> <button id="bfall">Test Fall</button>
 <div id="bpos" class="m"></div><p id="bmsg" class="m" style="word-break:break-all"></p></details>
 <details><summary>Account (sync devices)</summary><div class="row"><span>Email</span><input id="em" style="width:170px"></div><div class="row"><span>Password</span><input id="pw" type="password" style="width:170px"></div><button id="lg">Log in</button> <button id="su">Sign up</button> <button id="lo">Log out</button><p id="acs" class="m"></p></details>
 <details open><summary>Journal (V3, this browser)</summary><div id="jr"></div><button id="csv">Download CSV</button></details></div></section></aside></div>

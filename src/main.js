@@ -172,10 +172,11 @@ function watch() {
   ws.onopen = () => WATCH.forEach(([s]) => ws.send(JSON.stringify({ ticks: s, subscribe: 1 })));
   ws.onmessage = e => { const m = JSON.parse(e.data); if (m.msg_type !== "tick") return;
     diag.tick = Date.now(); const t = m.tick, s = t.symbol || t.underlying_symbol; px[s] = +t.quote; if (!(s in p0)) p0[s] = +t.quote; drawWatch(); };
+  ws.onerror = () => { $("mw").dataset.err = "1"; };
   ws.onclose = () => setTimeout(watch, 3000);
 }
 $("mw").onclick = e => { const r = e.target.closest("[data-s]"); if (r) { $("sym").value = r.dataset.s; $("sym").onchange(); } };
-drawWatch(); watch();
+drawWatch(); try { watch(); } catch (e) { $("st").textContent = "Market watch error: " + e.message; }
 
 // ---- internet awareness + installable app ----
 addEventListener("online", () => run());
@@ -232,7 +233,8 @@ function live() {
   ws.onclose = () => { if (ws === liveWs) setTimeout(live, 3000); };
 }
 $("sym").onchange = () => { liveWs && liveWs.close(); liveWs = null; liveC = null; first = true; drawSR(); run().then(live); };
-initBot(sym); $("strat").value = ls("strat", "V3"); $("strat").onchange = () => { sv("strat", $("strat").value); run(); };
+try { initBot(sym); } catch (e) { $("acs").textContent = "Demo bot panel error: " + e.message; }
+$("strat").value = ls("strat", "V3"); $("strat").onchange = () => { sv("strat", $("strat").value); run(); };
 $("go").onclick = run; drawSR(); run().then(live); setInterval(run, 300000);
 
 // ---- coming back to the tab: reconnect everything (browsers freeze sockets in background tabs) ----
