@@ -11,6 +11,7 @@ import { CFG, prepare, evaluate, backtest } from "./strategy.js";
 const $ = id => document.getElementById(id);
 const ls = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const sv = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const APP_VERSION = "WOLF 1.1", diag = { tick: 0, sbOk: null, sbMs: 0, scan: null, errs: [] };
 const sym = () => $("sym").value;
 $("sym").innerHTML = ALL.map(([s, n]) => `<option value="${s}">${n}</option>`).join(""); $("sym").value = "1HZ75V";
 Object.assign(CFG, ls("cfg", {}));
@@ -47,7 +48,7 @@ const THEMES = { wolf: { bg: "#101D2E", tx: "#d6e2f2", gr: "#16263b" }, mt5: { b
 function applyTheme() { const n = $("theme").value; sv("theme", n); document.documentElement.dataset.theme = n; const T = THEMES[n];
   const o = { layout: { background: { color: T.bg }, textColor: T.tx }, grid: { vertLines: { color: T.gr }, horzLines: { color: T.gr } } }; main.applyOptions(o); rs.applyOptions(o); mc.applyOptions(o); }
 $("theme").value = ls("theme", "wolf"); $("theme").onchange = applyTheme; applyTheme();
-const tgl = ls("tgl", [true, false, false, true]), IDS = ["tE", "tD", "tB", "tM", "tI", "tS"]; IDS.forEach((id, i) => $(id).checked = !!tgl[i]);
+const tgl = ls("tgl", [true, false, false, true]), IDS = ["tE", "tD", "tB", "tM", "tI", "tS"]; IDS.forEach((id, i) => { const el = $(id); if (el) el.checked = !!tgl[i]; });
 const vis = () => { [l10, l20].forEach(s => s.applyOptions({ visible: $("tE").checked })); [dU, dL].forEach(s => s.applyOptions({ visible: $("tD").checked }));
   [bU, bM, bL].forEach(s => s.applyOptions({ visible: $("tB").checked })); $("macdc").hidden = !$("tM").checked;
   cs.applyOptions({ visible: $("ct").value === "c" }); lnS.applyOptions({ visible: $("ct").value === "l" }); arS.applyOptions({ visible: $("ct").value === "a" });
@@ -313,7 +314,6 @@ function metBlock(bt, pay) {
     + `<div class="row"><span>Recovery factor · best/worst streak</span><span>${all.rec.toFixed(2)} · ${all.mw}W / ${all.ml}L</span></div><p class="m">PF = profit factor, DD = max drawdown in stakes. Trust a result only if the out-of-sample part agrees with the in-sample part.</p>`;
 }
 // ---- diagnostics ----
-const APP_VERSION = "WOLF 1.1", diag = { tick: 0, sbOk: null, sbMs: 0, scan: null, errs: [] };
 addEventListener("error", e => diag.errs.unshift(new Date().toISOString().slice(11, 19) + " " + e.message));
 addEventListener("unhandledrejection", e => diag.errs.unshift(new Date().toISOString().slice(11, 19) + " " + String(e.reason).slice(0, 80)));
 async function pingSb() { const t0 = performance.now();

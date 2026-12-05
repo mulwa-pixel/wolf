@@ -1,4 +1,4 @@
-const C = "v3-1";
+const C = "v3-2";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(clients.claim()));
 self.addEventListener("fetch", e => {
