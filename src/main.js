@@ -1,5 +1,8 @@
 import { createChart } from "lightweight-charts";
+import "./mobile.css";
+import "./digits-ui.js";
 import { fetchAll, fetchDeep } from "./data.js";
+import { subscribe, request, state as dstate, reconnect } from "./deriv.js";
 import { initBot, trade } from "./bot.js";
 import { signals, login, logout, user, push, pull, getPaused, setPaused, setTag, DEF, notify } from "./cloud.js";
 import { prepare2, backtest2, STRATS } from "./strategies2.js";
@@ -38,7 +41,7 @@ function bands(c, p = 20, k = 2) { const cl = c.map(x => x.close), mid = [], up 
   return { mid, up, lo }; }
 const rl = rs.addLineSeries({ color: "#e0e0e0", priceLineVisible: false });
 [70, 50, 30].forEach(p => rl.createPriceLine({ price: p, color: "#556", lineStyle: 2, lineWidth: 1 }));
-let busy = false, first = true, liveC = null, liveWs = null;
+let busy = false, first = true, liveC = null, liveUnsub = null;
 const sync = (a, b) => a.timeScale().subscribeVisibleLogicalRangeChange(r => {
   if (busy || !r) return; busy = true; b.timeScale().setVisibleLogicalRange(r); busy = false; });
 sync(main, rs); sync(rs, main); sync(main, mc); sync(mc, main);
@@ -164,19 +167,16 @@ who(); setInterval(() => user() && push(), 60000);
 
 // ---- market watch (live prices, several indices) ----
 const WATCH = ALL;
-const px = {}, p0 = {}; let wWs;
+const px = {}, p0 = {}; let wUnsub = [];
 function drawWatch() {
   $("mw").innerHTML = WATCH.map(([s, n]) => { const p = px[s], d = p ? (p - p0[s]) / p0[s] * 100 : 0;
     return `<div class="row" data-s="${s}" style="cursor:pointer"><span>${n}</span><span class="${d >= 0 ? "y" : "n"}">${p ? p.toFixed(2) : "…"} ${d >= 0 ? "▲" : "▼"}${Math.abs(d).toFixed(2)}%</span></div>`; }).join("");
 }
 function watch() {
-  const ws = wWs = new WebSocket("wss://api.derivws.com/trading/v1/options/ws/public");
-  ws.onopen = () => WATCH.forEach(([s]) => ws.send(JSON.stringify({ ticks: s, subscribe: 1 })));
-  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.msg_type !== "tick") return;
-    diag.tick = Date.now(); const t = m.tick, s = t.symbol || t.underlying_symbol; px[s] = +t.quote; if (!(s in p0)) p0[s] = +t.quote; drawWatch(); };
-  ws.onerror = () => { $("mw").dataset.err = "1"; };
-  ws.onclose = () => setTimeout(watch, 3000);
+  wUnsub = WATCH.map(([s]) => subscribe({ ticks: s, subscribe: 1 }, m => { if (m.msg_type !== "tick") return;
+    diag.tick = Date.now(); const t = m.tick, k = t.symbol || t.underlying_symbol || s; px[k] = +t.quote; if (!(k in p0)) p0[k] = +t.quote; drawWatch(); }));
 }
+function restartWatch() { wUnsub.forEach(f => f()); wUnsub = []; watch(); }
 $("mw").onclick = e => { const r = e.target.closest("[data-s]"); if (r) { $("sym").value = r.dataset.s; $("sym").onchange(); } };
 drawWatch(); try { watch(); } catch (e) { $("st").textContent = "Market watch error: " + e.message; }
 
@@ -227,21 +227,19 @@ async function run() {
 
 // ---- live forming candle; a new 5M candle triggers a full re-check ----
 function live() {
-  const ws = liveWs = new WebSocket("wss://api.derivws.com/trading/v1/options/ws/public");
-  ws.onopen = () => ws.send(JSON.stringify({ ticks_history: sym(), end: "latest", count: 1, style: "candles", granularity: +$("tf").value, subscribe: 1 }));
-  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.msg_type !== "ohlc") return;
+  liveUnsub && liveUnsub();
+  liveUnsub = subscribe({ ticks_history: sym(), end: "latest", count: 1, style: "candles", granularity: +$("tf").value, subscribe: 1 }, m => { if (m.msg_type !== "ohlc") return;
     const o = m.ohlc, k = { time: +o.open_time, open: +o.open, high: +o.high, low: +o.low, close: +o.close };
-    const nb = liveC && k.time !== liveC.time; liveC = k; try { cs.update(k); } catch (_) {} if (nb && (+$("tf").value >= 300 || k.time % 300 === 0 || $("strat").value !== "V3")) run(); };
-  ws.onclose = () => { if (ws === liveWs) setTimeout(live, 3000); };
+    const nb = liveC && k.time !== liveC.time; liveC = k; try { cs.update(k); } catch (_) {} if (nb && (+$("tf").value >= 300 || k.time % 300 === 0 || $("strat").value !== "V3")) run(); });
 }
-$("sym").onchange = () => { liveWs && liveWs.close(); liveWs = null; liveC = null; first = true; drawSR(); run().then(live); };
+$("sym").onchange = () => { liveC = null; first = true; drawSR(); run().then(live); };
 try { initBot(sym); } catch (e) { $("acs").textContent = "Demo bot panel error: " + e.message; }
 $("strat").value = ls("strat", "V3"); $("strat").onchange = () => { sv("strat", $("strat").value); run(); };
 $("go").onclick = run; drawSR(); run().then(live); setInterval(run, 300000);
 
 // ---- coming back to the tab: reconnect everything (browsers freeze sockets in background tabs) ----
 document.addEventListener("visibilitychange", () => { if (document.hidden) return;
-  wWs && wWs.close(); liveWs && liveWs.close(); run(); cloud(); });
+  reconnect(); run().then(live); cloud(); });
 
 // ---- the Hound ----
 let hunting = false; const seenSig = new Set(), sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -303,7 +301,7 @@ $("dgo").onclick = async () => {
 // ---- status bar ----
 setInterval(() => { $("sb1").innerHTML = navigator.onLine ? '<b class="y">●</b> Net' : '<b class="n">●</b> Offline'; statusExtra(); $("sb2").textContent = sym() + " · " + $("strat").value; $("clk").textContent = new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC"; }, 1000);
 
-$("tf").onchange = () => { liveWs && liveWs.close(); liveC = null; first = true; run(); };
+$("tf").onchange = () => { liveC = null; first = true; run().then(live); };
 $("shot").onclick = () => { const a = document.createElement("a"); a.href = main.takeScreenshot().toDataURL("image/png"); a.download = `wolf-${sym()}-${Date.now()}.png`; a.click(); };
 $("fs").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 // ---- research metrics: all / in-sample 70% / out-of-sample 30% ----
@@ -323,7 +321,7 @@ async function pingSb() { const t0 = performance.now();
     const a = await r.json(); diag.scan = Array.isArray(a) && a[0] ? a[0].value : null; } catch (_) { diag.sbOk = false; } }
 const ago = ms => ms < 90000 ? Math.round(ms / 1000) + "s" : ms < 5400000 ? Math.round(ms / 60000) + "m" : Math.round(ms / 3600000) + "h";
 function statusExtra() {
-  const ta = diag.tick ? Date.now() - diag.tick : null, sa = diag.scan ? Date.now() - Date.parse(diag.scan) : null, up = wWs && wWs.readyState === 1 && ta !== null && ta < 15000;
+  const ta = diag.tick ? Date.now() - diag.tick : null, sa = diag.scan ? Date.now() - Date.parse(diag.scan) : null, up = dstate.status === "open" && ta !== null && ta < 15000;
   const dot = ok => `<b class="${ok ? "y" : "n"}">●</b> `;
   $("sbd").innerHTML = dot(up) + "Deriv " + (ta !== null ? ago(ta) : "-");
   $("sbs").innerHTML = dot(diag.sbOk) + "Supabase" + (diag.sbOk ? " " + diag.sbMs + "ms" : "");
@@ -363,12 +361,10 @@ $("lay").value = ls("lay", 1); $("lay").onchange = applyLayout; applyLayout();
 setInterval(() => { const n = +$("lay").value; n > 1 && mcells.forEach((c, i) => i < n && c.load()); }, 30000);
 // ---- live symbol catalogue from Deriv (falls back to the built-in list if the API shape differs) ----
 async function loadSymbols() {
-  try { const list = await new Promise((res, rej) => { const ws = new WebSocket("wss://api.derivws.com/trading/v1/options/ws/public"), t = setTimeout(() => { ws.close(); rej(); }, 6000);
-      ws.onopen = () => ws.send(JSON.stringify({ active_symbols: "brief" }));
-      ws.onmessage = e => { const m = JSON.parse(e.data); clearTimeout(t); ws.close(); m.active_symbols ? res(m.active_symbols) : rej(); }; ws.onerror = () => rej(); });
+  try { const list = (await request({ active_symbols: "brief" }, 8000)).active_symbols;
     const syn = list.filter(x => x.market === "synthetic_index" && x.symbol).map(x => [x.symbol, x.display_name || x.symbol]);
     if (syn.length > 5) { ALL.length = 0; ALL.push(...syn); const cur = $("sym").value;
-      $("sym").innerHTML = ALL.map(([s, n]) => `<option value="${s}">${n}</option>`).join(""); $("sym").value = ALL.some(a => a[0] === cur) ? cur : ALL[0][0]; wWs && wWs.close(); drawWatch(); }
+      $("sym").innerHTML = ALL.map(([s, n]) => `<option value="${s}">${n}</option>`).join(""); $("sym").value = ALL.some(a => a[0] === cur) ? cur : ALL[0][0]; restartWatch(); drawWatch(); }
   } catch (_) {}
 }
 loadSymbols();

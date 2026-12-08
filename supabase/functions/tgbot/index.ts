@@ -17,7 +17,11 @@ Deno.serve(async (req) => {
     await say(a.length ? a.map((x: any) => `${new Date(x.t * 1000).toISOString().slice(5, 16)} ${x.strategy} ${x.symbol} ${x.dir > 0 ? "Rise" : "Fall"} ${x.res || "open"}`).join("\n") : "No signals yet."); }
   else if (cmd === "/stats") { const a = (await rest("signals?order=t.desc&limit=200")).filter((x: any) => x.res === "W" || x.res === "L"), w = a.filter((x: any) => x.res === "W").length;
     await say(a.length ? `Last ${a.length} resolved: ${w} wins, ${a.length - w} losses, win rate ${(100 * w / a.length).toFixed(1)}%` : "No resolved signals yet."); }
+  else if (cmd === "/auto") { const arg = ((m.text || "").split(" ")[1] || "").toUpperCase(), ok = ["V3", "S1", "S2A", "S2B"];
+    if (arg) { const v = arg === "OFF" ? "" : arg === "ALL" ? ok.join(",") : arg.split(",").filter((x: string) => ok.includes(x)).join(",");
+      await rest("controls?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key: "auto_strategies", value: v }) }); }
+    const c = await rest("controls?key=eq.auto_strategies"); await say("Auto demo trading: " + ((Array.isArray(c) && c[0]?.value) || "OFF") + "\nUse /auto V3,S1 or /auto off"); }
   else if (cmd === "/report") { await fetch(BASE + "/functions/v1/report", { headers: { apikey: K, "x-cron-secret": E.get("CRON_SECRET") || "" } }); }
-  else await say("Commands: /status /signals /stats /report /pause /resume");
+  else await say("Commands: /status /signals /stats /report /auto /pause /resume");
   return new Response("ok");
 });
