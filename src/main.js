@@ -1,4 +1,6 @@
 import { createChart } from "lightweight-charts";
+import "./mobile.css";
+import "./digits-ui.js";
 import { fetchAll, fetchDeep } from "./data.js";
 import { subscribe, request, state as dstate, reconnect } from "./deriv.js";
 import { initBot, trade } from "./bot.js";

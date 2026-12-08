@@ -10,12 +10,25 @@ const tg = (text: string) => fetch(`https://api.telegram.org/bot${E.get("TG_TOKE
 const PAY = 0.88, REQ = [[60, 600], [300, 800], [900, 400], [3600, 250]], EXP: Record<string, number> = { V3: 10, S1: 3, S2A: 1, S2B: 2 }, ACT: Record<string, number> = { V3: 300, S1: 180, S2A: 45, S2B: 90 };
 
 // V3: your document's limits. Playbook strategies: 1 open contract, max 5 trades, stop after 2 losses in a row, stop at -3 stakes.
+const MAX_OPEN = +(Deno.env.get("MAX_OPEN") || 2);
 function limited(today: any[], s: string) {
+  if (E.get("SCAN_LIMITS") === "off") return false; // data-collection mode: record every signal, autotrade enforces the limits
   const t = today.filter(x => x.res !== "SKIP"), res = t.filter(x => x.res === "W" || x.res === "L");
   if (s === "V3") return t.length >= CFG.maxTrades || res.filter(x => x.res === "L").length >= CFG.maxLoss;
   let tail = 0; for (let k = res.length - 1; k >= 0 && res[k].res === "L"; k--) tail++;
   const pnl = res.reduce((a, x) => a + (x.res === "W" ? PAY : -1), 0);
-  return t.length >= 5 || tail >= 2 || pnl <= -3 || res.length < t.length;
+  return t.length >= 10 || tail >= 2 || pnl <= -3 || (t.length - res.length) >= MAX_OPEN;
+}
+const fn = (name: string, body: any) => fetch(`${BASE}/functions/v1/${name}`, { method: "POST",
+  headers: { apikey: K, Authorization: "Bearer " + K, "x-cron-secret": E.get("CRON_SECRET") || "", "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(r => r.json());
+// Signal -> demo trade -> report. Only runs for strategies you switch on with /auto in Telegram.
+async function auto(s: string, dir: number, symbol: string, row: any) {
+  try { const r = await fn("autotrade", { strategy: s, dir, symbol, minutes: EXP[s], t: row.t });
+    if (r.skipped) { await tg(`${s}: signal NOT traded (${r.skipped})`); return; }
+    if (r.error) throw new Error(r.error);
+    await rest(`signals?id=eq.${row.id}`, { method: "PATCH", body: JSON.stringify({ contract_id: String(r.contract_id) }) });
+    await tg(`TRADE PLACED (demo): ${s} ${dir > 0 ? "RISE" : "FALL"} ${symbol}, stake ${r.stake}, ${EXP[s]} min, contract #${r.contract_id}`);
+  } catch (e) { await tg(`TRADE FAILED: ${s} ${symbol}: ${(e as Error).message}`); }
 }
 Deno.serve(async (req) => {
   const need = E.get("CRON_SECRET"); if (need && req.headers.get("x-cron-secret") !== need) return new Response("forbidden", { status: 403 });
@@ -24,7 +37,7 @@ Deno.serve(async (req) => {
     return new Response("Telegram says: " + await (await tg("Test alert: your cloud scanner can reach Telegram.")).text()); }
   const ctl = await rest("controls?key=eq.paused");
   if (Array.isArray(ctl) && ctl[0]?.value === "1") return new Response(JSON.stringify({ ok: true, paused: true }));
-  const out: any[] = [];
+  const out: any[] = [], autoP: Promise<void>[] = [];
   for (const SYMBOL of (E.get("SCAN_SYMBOLS") || "1HZ75V").split(",")) {
     try {
       const D = await fetchAll(SYMBOL, REQ), P = prepare(D), c = P.M5.c, P2 = prepare2(D), m1 = P2.M1.c;
@@ -36,7 +49,7 @@ Deno.serve(async (req) => {
         const rows = await rest("signals?on_conflict=symbol,strategy,t", { method: "POST",
           headers: { Prefer: "return=representation,resolution=ignore-duplicates" },
           body: JSON.stringify({ symbol: SYMBOL, strategy: s, t, dir: r.dir, entry: px, res: blocked ? "SKIP" : null }) });
-        if (Array.isArray(rows) && rows.length) { out.push({ symbol: SYMBOL, strategy: s, blocked });
+        if (Array.isArray(rows) && rows.length) { out.push({ symbol: SYMBOL, strategy: s, blocked }); if (!blocked) autoP.push(auto(s, r.dir, SYMBOL, rows[0])); // runs while the signal message is sent
           await tg(blocked ? `${s}: signal SKIPPED by risk limits (${r.dir > 0 ? "RISE" : "FALL"} ${SYMBOL} @ ${px})`
             : `${s}: ${r.dir > 0 ? "RISE" : "FALL"} signal ${SYMBOL} @ ${px}. Candle closed ${new Date((t + (s === "V3" ? 300 : 60)) * 1000).toISOString().slice(11, 19)} UTC. Act within ${ACT[s]}s or skip. Expiry ${EXP[s]} min.`); }
       };
@@ -49,6 +62,12 @@ Deno.serve(async (req) => {
           await rest(`signals?id=eq.${x.id}`, { method: "PATCH", body: JSON.stringify({ res: win ? "W" : "L" }) }); } }
     } catch (e) { out.push({ symbol: SYMBOL, error: String(e) }); }
   }
+  await Promise.all(autoP);
+  // settlement report: compare Deriv's real result with the app's own candle check
+  const un = await rest("signals?contract_id=not.is.null&profit=is.null");
+  if (Array.isArray(un)) for (const x of un) { try { const st = await fn("autotrade", { mode: "status", contract_id: x.contract_id }); if (st.error) throw new Error(st.error);
+    if (st.sold) { const pr = +st.profit; await rest(`signals?id=eq.${x.id}`, { method: "PATCH", body: JSON.stringify({ profit: pr }) });
+      await tg(`RESULT: ${x.strategy} ${x.dir > 0 ? "RISE" : "FALL"} ${x.symbol} -> ${pr > 0 ? "WIN" : "LOSS"} ${pr >= 0 ? "+" : ""}${pr.toFixed(2)} (app candle check: ${x.res || "pending"})`); } } catch (e) { if (Math.floor(Date.now() / 60000) % 10 === 0) await tg(`RESULT CHECK FAILED for contract #${x.contract_id}: ${(e as Error).message}`); } }
   await rest("controls?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key: "last_scan", value: new Date().toISOString() }) });
   return new Response(JSON.stringify({ ok: true, out }));
 });
