@@ -1,17 +1,33 @@
-.tickr { font-size: 15px; padding: 0 10px; white-space: nowrap; } .tickr b { margin-right: 10px; }
-.tkt .row input { width: 80px; } .tbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 6px; }
-.tbtns button { height: 46px; font-weight: 800; letter-spacing: .6px; border: 0; color: #04121c; cursor: pointer; }
-.tbtns .buy { background: var(--up); } .tbtns .sell { background: var(--dn); color: #fff; } .tbtns button:hover { filter: brightness(1.12); }
+/* MT5 look: tokens from the reference sheet */
+html:root[data-theme=mt5] { --bg:#0D1117; --panel:#161B22; --p2:#1C2128; --line:#30363D; --tx:#E6EDF3; --mut:#8B949E; --acc:#2962FF; --up:#26A69A; --dn:#EF5350; --mono:"JetBrains Mono","Roboto Mono",Consolas,"SF Mono",ui-monospace,monospace; }
+:root { --mono:"JetBrains Mono","Roboto Mono",Consolas,"SF Mono",ui-monospace,monospace; }
+html:root[data-theme=mt5] body { background: var(--bg); }
+.tickr, #sb, .trow, .tbxsum, .oct, #mw .row span:last-child, .term .row span:last-child, input[type=number] { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.tickr { font-size: 14px; padding: 0 10px; white-space: nowrap; } .tickr b { margin-right: 10px; }
+.tfs { display: inline-flex; gap: 2px; margin: 0 6px; } .tfb { height: 30px; padding: 0 9px; background: transparent; border: 1px solid transparent; color: var(--mut); }
+.tfb.on { color: var(--acc); border-bottom: 2px solid var(--acc); background: var(--p2); } .neword { background: var(--acc); border-color: var(--acc); color: #fff; margin-left: auto; }
+.mwq { width: 100%; margin-bottom: 6px; } #mw .row.act { background: color-mix(in srgb, var(--acc) 18%, transparent); }
+.oct { position: absolute; top: 12px; left: 12px; z-index: 6; width: 300px; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--line); border-radius: 3px; box-shadow: 0 8px 28px rgba(0,0,0,.5); }
+.oct.off { display: none; } .octh { display: flex; justify-content: space-between; padding: 5px 8px; font-size: 10px; letter-spacing: .6px; color: var(--mut); border-bottom: 1px solid var(--line); } .octh .x { cursor: pointer; }
+.octb { display: grid; grid-template-columns: 1fr 86px 1fr; gap: 4px; padding: 8px; }
+.octb button.sell, .octb button.buy { display: flex; flex-direction: column; align-items: flex-start; height: 54px; border: 0; border-radius: 3px; color: #fff; cursor: pointer; }
+.octb .sell { background: #EF5350; } .octb .buy { background: #2962FF; } .octb button small { font-size: 10px; opacity: .9; } .octb button b { font-size: 16px; } .octb button:hover { filter: brightness(1.12); }
+.octm { display: flex; flex-direction: column; gap: 3px; } .octm input { width: 100%; text-align: center; height: 26px; min-height: 0; } .octm select { min-height: 0; height: 24px; font-size: 11px; padding: 0 2px; }
+.stp { display: flex; gap: 2px; } .stp button { flex: 1; height: 22px; min-height: 0; padding: 0; } .octs { padding: 0 8px 6px; font-size: 11px; color: var(--mut); }
+.trow { display: grid; grid-template-columns: repeat(8, minmax(70px, 1fr)); gap: 4px; padding: 5px 8px; border-bottom: 1px solid var(--line); font-size: 12px; } .trow.th { color: var(--mut); background: var(--p2); position: sticky; top: 0; }
+.tbl { overflow-x: auto; padding: 0 !important; } .tbl .trow { min-width: 620px; } .tbxsum { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 7px 8px; font-size: 12px; color: var(--mut); border-bottom: 1px solid var(--line); } .tbxsum b { color: var(--tx); }
+.step { display: inline-flex; gap: 3px; } .step input { width: 64px; text-align: center; } .presets { display: flex; gap: 6px; padding: 6px 0; }
 @media (min-width: 1100px) {
-  body.term-on { overflow: hidden; padding-bottom: 0; } body.term-on #bar { position: static; }
-  .term { display: grid; grid-template-columns: 250px minmax(0, 1fr) 330px; grid-template-rows: minmax(0, 1fr) 260px; gap: 6px; padding: 6px; height: calc(100vh - 124px); }
+  body.term-on { overflow: hidden; padding-bottom: 0; } body.term-on #bar { position: static; } body.term-on #tf, body.term-on #ct, body.term-on #go ~ #st { display: none; }
+  .term { display: grid; grid-template-columns: 280px minmax(0, 1fr) 320px; grid-template-rows: minmax(0, 1fr) 270px; gap: 6px; padding: 6px; height: calc(100vh - 124px); }
   .tleft, .tright { overflow-y: auto; min-height: 0; scrollbar-width: thin; } .tcenter { min-height: 0; min-width: 0; }
   .tdock { grid-column: 1 / -1; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; }
   .tdock #tabs { position: static; margin: 0; flex: 0 0 auto; background: var(--p2); border-bottom: 1px solid var(--line); }
-  .tdock .tab { flex: 1 1 0; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 6px; padding: 6px; align-content: start; }
-  .tdock .tab[hidden] { display: none; } .tdock .tab .card { margin: 0; box-shadow: none; }
+  .tdock #tabs button { flex: 0 0 auto; padding: 9px 18px; } .tdock .tab { flex: 1 1 0; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 6px; padding: 6px; align-content: start; }
+  .tdock .tab[hidden] { display: none; } .tdock .tab .card { margin: 0; box-shadow: none; } .tdock .tab .tbl { grid-column: 1 / -1; }
   .tcenter #charts { display: flex; flex-direction: column; height: 100%; gap: 6px; } .tcenter #charts > .card { margin: 0; min-height: 0; padding: 2px; }
-  .tcenter #charts > .card:has(#main) { flex: 1 1 0; } .tcenter #charts > .card:has(#rsi) { flex: 0 0 19%; } .tcenter #macdc { flex: 0 0 17%; }
+  .tcenter #charts > .card:has(#main) { flex: 1 1 0; position: relative; } .tcenter #charts > .card:has(#rsi) { flex: 0 0 19%; } .tcenter #macdc { flex: 0 0 17%; }
   .tcenter #main, .tcenter #rsi, .tcenter #macd { height: 100% !important; min-height: 0; }
   .tleft .card, .tright .card { margin: 0 0 6px; } .term .card { padding: 8px; } .term .row { padding: 3px 0; font-size: 12px; }
 }
+@media (max-width: 900px) { .oct { position: static; width: auto; margin-bottom: 8px; } .tfs { display: none; } .neword { display: none; } #tabs { overflow-x: auto; } #tabs button { flex: 0 0 auto; padding-left: 16px; padding-right: 16px; } }

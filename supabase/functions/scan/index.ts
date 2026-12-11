@@ -22,12 +22,12 @@ function limited(today: any[], s: string) {
 const fn = (name: string, body: any) => fetch(`${BASE}/functions/v1/${name}`, { method: "POST",
   headers: { apikey: K, Authorization: "Bearer " + K, "x-cron-secret": E.get("CRON_SECRET") || "", "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(r => r.json());
 // Signal -> demo trade -> report. Only runs for strategies you switch on with /auto in Telegram.
-async function auto(s: string, dir: number, symbol: string, row: any) {
-  try { const r = await fn("autotrade", { strategy: s, dir, symbol, minutes: EXP[s], t: row.t });
+async function auto(s: string, dir: number, symbol: string, row: any, bot?: any) {
+  try { const r = await fn("autotrade", { strategy: s, dir, symbol, minutes: bot ? bot.minutes : EXP[s], t: row.t, bot });
     if (r.skipped) { await tg(`${s}: signal NOT traded (${r.skipped})`); return; }
     if (r.error) throw new Error(r.error);
-    await rest(`signals?id=eq.${row.id}`, { method: "PATCH", body: JSON.stringify({ contract_id: String(r.contract_id) }) });
-    await tg(`TRADE PLACED (demo): ${s} ${dir > 0 ? "RISE" : "FALL"} ${symbol}, stake ${r.stake}, ${EXP[s]} min, contract #${r.contract_id}`);
+    await rest(`signals?id=eq.${row.id}`, { method: "PATCH", body: JSON.stringify({ contract_id: String(r.contract_id), ...(bot ? { bot_id: bot.id, stake: r.stake, take_profit: bot.take_profit, stop_loss: bot.stop_loss } : {}) }) });
+    await tg(`TRADE PLACED (demo): ${s} ${dir > 0 ? "RISE" : "FALL"} ${symbol}, stake ${r.stake}, ${bot ? bot.minutes : EXP[s]} min${bot ? ", robot #" + bot.id + (bot.take_profit ? ", TP " + bot.take_profit : "") : ""}, contract #${r.contract_id}`);
   } catch (e) { await tg(`TRADE FAILED: ${s} ${symbol}: ${(e as Error).message}`); }
 }
 Deno.serve(async (req) => {
@@ -37,8 +37,9 @@ Deno.serve(async (req) => {
     return new Response("Telegram says: " + await (await tg("Test alert: your cloud scanner can reach Telegram.")).text()); }
   const ctl = await rest("controls?key=eq.paused");
   if (Array.isArray(ctl) && ctl[0]?.value === "1") return new Response(JSON.stringify({ ok: true, paused: true }));
+  const botRows = await rest("bots?enabled=eq.true"), robots = Array.isArray(botRows) ? botRows.filter((b: any) => !b.until || Date.parse(b.until) > Date.now()) : [];
   const out: any[] = [], autoP: Promise<void>[] = [];
-  for (const SYMBOL of (E.get("SCAN_SYMBOLS") || "1HZ75V").split(",")) {
+  for (const SYMBOL of [...new Set([...(E.get("SCAN_SYMBOLS") || "1HZ75V").split(","), ...robots.map((b: any) => b.symbol)])]) {
     try {
       const D = await fetchAll(SYMBOL, REQ), P = prepare(D), c = P.M5.c, P2 = prepare2(D), m1 = P2.M1.c;
       const handle = async (s: string, r: any, t: number, px: number) => {
@@ -49,7 +50,7 @@ Deno.serve(async (req) => {
         const rows = await rest("signals?on_conflict=symbol,strategy,t", { method: "POST",
           headers: { Prefer: "return=representation,resolution=ignore-duplicates" },
           body: JSON.stringify({ symbol: SYMBOL, strategy: s, t, dir: r.dir, entry: px, res: blocked ? "SKIP" : null }) });
-        if (Array.isArray(rows) && rows.length) { out.push({ symbol: SYMBOL, strategy: s, blocked }); if (!blocked) autoP.push(auto(s, r.dir, SYMBOL, rows[0])); // runs while the signal message is sent
+        if (Array.isArray(rows) && rows.length) { out.push({ symbol: SYMBOL, strategy: s, blocked }); if (!blocked) { const rb = robots.find((b: any) => b.symbol === SYMBOL && b.strategy === s); if (rb) autoP.push(auto(s, r.dir, SYMBOL, rows[0], rb)); else if (!robots.length) autoP.push(auto(s, r.dir, SYMBOL, rows[0])); } // runs while the signal message is sent
           await tg(blocked ? `${s}: signal SKIPPED by risk limits (${r.dir > 0 ? "RISE" : "FALL"} ${SYMBOL} @ ${px})`
             : `${s}: ${r.dir > 0 ? "RISE" : "FALL"} signal ${SYMBOL} @ ${px}. Candle closed ${new Date((t + (s === "V3" ? 300 : 60)) * 1000).toISOString().slice(11, 19)} UTC. Act within ${ACT[s]}s or skip. Expiry ${EXP[s]} min.`); }
       };

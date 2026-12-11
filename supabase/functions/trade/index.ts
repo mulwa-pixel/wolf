@@ -25,7 +25,9 @@ async function demoId() { // demo only: the chosen account must be of type "demo
   return a.account_id; }
 async function demoSocket() {
   const r = await fetch(`${API}/accounts/${await demoId()}/otp`, { method: "POST", headers: AH() });
-  const j = await r.json(), d = j.data || j;
+  const txt = await r.text(); let j: any;
+  try { j = JSON.parse(txt); } catch { throw new Error(`Deriv replied (HTTP ${r.status}): ${txt.slice(0, 200)} - check DERIV_APP_ID and DERIV_PAT`); }
+  const d = j.data || j;
   const otp = d.otp || (d.url ? new URL(d.url).searchParams.get("otp") : null);
   if (!otp && !d.url) throw new Error("No OTP in reply: " + JSON.stringify(j).replace(/"otp":"[^"]+"/g, '"otp":"..."').slice(0, 300));
   // Always the DEMO gateway, whatever URL came back: a real account's OTP is refused there.

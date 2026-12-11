@@ -104,3 +104,21 @@ Telegram 401 = bad TG_TOKEN secret. Scanner dot off = cron secret mismatch. Demo
 
 # Part 14 – Scanner fix, demo bot per Deriv's template
 Cron returns 403 = secret mismatch. In SQL Editor run (use YOUR secret in both): `select cron.unschedule('v3-scan');` then re-run the `cron.schedule('v3-scan', ...)` line from PART A7, and `npx supabase secrets set CRON_SECRET=YOUR-SECRET`. Set Payout to 0.88 in the Backtest panel (saved value of 0.85 stays until you change it).
+
+# Part 15 – Test 2: signal -> demo trade -> Telegram report
+1. SQL: run PART A9. 2. Secrets: DERIV_PAT, DERIV_APP_ID, DERIV_DEMO_ACCOUNT_ID, CRON_SECRET (optional AUTO_STAKE=1, MAX_STAKE=5, MAX_AUTO_TRADES=5).
+3. Deploy: autotrade, scan, tgbot (all with --no-verify-jwt). 4. Untick Auto-trade in the app (it would double-trade). 5. In Telegram: /auto V3,S1 (off by default; /auto off stops it).
+
+# Part 16 – Look v3, phones, more than one trade at a time
+1. Add to the top of src/main.js: `import "./theme.css"; import "./mobile.js";`
+2. Risk settings (Supabase secrets, all optional): MAX_OPEN=2 (open demo contracts at once), DAILY_LOSS_STAKES=3 (worst-case daily loss), MAX_LOSS_STREAK=2, MAX_AUTO_TRADES=10, AUTO_STAKE=1, MAX_STAKE=5. Redeploy autotrade and scan.
+3. Android: open the site in Chrome > menu > Add to Home screen / Install app.
+
+# Part 16 – Data-collection mode, mobile layout, digits lab
+Secrets (optional, defaults in brackets): MAX_OPEN [4] MAX_PER_STRATEGY [5] LOSS_STREAK [3] STRAT_LOSS_CAP [3 stakes] GLOBAL_LOSS_CAP [10 stakes] AUTO_STAKE [1] MAX_STAKE [5] SCAN_LIMITS=off (record every signal). Telegram: /auto ALL.
+
+# Part 17 – Terminal workspace
+Desktop (1100px+): tiled layout with market watch left, charts centre, trade ticket + checklist right, tabbed dock below. Phones keep the app layout. Files: src/terminal.js, src/terminal.css (+ two import lines in src/main.js).
+
+# Part 18 – MT5 Web look, robots, take-profit manager
+Run PART A10, replace YOUR-CRON-SECRET in the v3-manage cron line, deploy autotrade + scan (--no-verify-jwt), push the front-end. Robots tab: one robot per market+strategy with its own stake, expiry, take profit, stop loss and run period.

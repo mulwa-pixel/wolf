@@ -78,3 +78,21 @@ create table if not exists demo_trades (id bigserial primary key, at timestamptz
 alter table demo_trades enable row level security;
 grant all on public.demo_trades to service_role;
 grant usage, select on sequence public.demo_trades_id_seq to service_role;
+
+-- PART A9: link signals to the real demo contract and its real result
+alter table signals add column if not exists contract_id text;
+alter table signals add column if not exists profit numeric;
+
+-- PART A10: robots (one per market + strategy, each with its own stake/limits/take-profit) and contract tracking
+create table if not exists bots (id bigserial primary key, symbol text not null, strategy text not null, stake numeric not null default 1, minutes numeric not null default 10,
+  take_profit numeric, stop_loss numeric, until timestamptz, enabled boolean not null default true, created timestamptz default now());
+alter table bots enable row level security;
+create policy "owner manages bots" on bots for all to authenticated
+  using (exists (select 1 from app_owner o where o.uid = auth.uid())) with check (exists (select 1 from app_owner o where o.uid = auth.uid()));
+grant select, insert, update, delete on public.bots to authenticated; grant all on public.bots to service_role;
+grant usage, select on sequence public.bots_id_seq to authenticated, service_role;
+alter table signals add column if not exists bot_id bigint, add column if not exists stake numeric, add column if not exists take_profit numeric,
+  add column if not exists stop_loss numeric, add column if not exists exit_reason text;
+-- take-profit / stop-loss manager: runs every minute and watches open contracts for about 50 seconds
+select cron.schedule('v3-manage', '* * * * *', $$ select net.http_post(url := 'https://iaicsovyfydrhcdjpujd.supabase.co/functions/v1/autotrade',
+  body := '{"mode":"manage"}'::jsonb, headers := '{"x-cron-secret":"YOUR-CRON-SECRET","Content-Type":"application/json"}'::jsonb) $$);

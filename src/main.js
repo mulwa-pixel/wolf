@@ -1,6 +1,9 @@
 import { createChart } from "lightweight-charts";
 import "./mobile.css";
 import "./digits-ui.js";
+import "./terminal.css";
+import "./terminal.js";
+import "./desk.js";
 import { fetchAll, fetchDeep } from "./data.js";
 import { subscribe, request, state as dstate, reconnect } from "./deriv.js";
 import { initBot, trade } from "./bot.js";
@@ -24,12 +27,12 @@ const th = { autoSize: true, layout: { background: { color: "#0f1419" }, textCol
   grid: { vertLines: { color: "#1c2530" }, horzLines: { color: "#1c2530" } },
   timeScale: { timeVisible: true, borderColor: "#33404f" }, rightPriceScale: { borderColor: "#33404f" } };
 const main = createChart($("main"), th), rs = createChart($("rsi"), th);
-const cs = main.addCandlestickSeries({ upColor: "#00D084", downColor: "#F04452", borderUpColor: "#00D084", borderDownColor: "#F04452", wickUpColor: "#00D084", wickDownColor: "#F04452" });
+const cs = main.addCandlestickSeries({ upColor: "#26A69A", downColor: "#EF5350", borderUpColor: "#26A69A", borderDownColor: "#EF5350", wickUpColor: "#26A69A", wickDownColor: "#EF5350" });
 const l10 = main.addLineSeries({ color: "#f0b90b", lineWidth: 1, priceLineVisible: false });
 const l20 = main.addLineSeries({ color: "#3b9cff", lineWidth: 2, priceLineVisible: false });
 const dOpt = { color: "#ff9800", lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false };
 const dU = main.addLineSeries(dOpt), dL = main.addLineSeries(dOpt);
-const lnS = main.addLineSeries({ color: "#d6e2f2", lineWidth: 2, priceLineVisible: false }), arS = main.addAreaSeries({ lineColor: "#00D084", topColor: "rgba(0,208,132,.3)", bottomColor: "rgba(0,208,132,0)", priceLineVisible: false });
+const lnS = main.addLineSeries({ color: "#d6e2f2", lineWidth: 2, priceLineVisible: false }), arS = main.addAreaSeries({ lineColor: "#26A69A", topColor: "rgba(0,208,132,.3)", bottomColor: "rgba(0,208,132,0)", priceLineVisible: false });
 const ik = c => ({ color: c, lineWidth: 1, priceLineVisible: false, lastValueVisible: false }), iT = main.addLineSeries(ik("#ff5252")), iK = main.addLineSeries(ik("#4da3ff")), iA = main.addLineSeries(ik("#2ebd85")), iB = main.addLineSeries(ik("#f6465d"));
 const stK = rs.addLineSeries({ color: "#ffd54f", lineWidth: 1, priceLineVisible: false, lastValueVisible: false }), stD = rs.addLineSeries({ color: "#ba68c8", lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
 const bO = { color: "#b57bff", lineWidth: 1, priceLineVisible: false, lastValueVisible: false }, bU = main.addLineSeries(bO), bM = main.addLineSeries({ ...bO, lineStyle: 2 }), bL = main.addLineSeries(bO);
@@ -48,7 +51,7 @@ sync(main, rs); sync(rs, main); sync(main, mc); sync(mc, main);
 const line = (c, v) => c.map((x, i) => isNaN(v[i]) ? null : { time: x.time, value: v[i] }).filter(Boolean);
 
 // ---- themes, overlay toggles, tabs ----
-const THEMES = { wolf: { bg: "#101D2E", tx: "#d6e2f2", gr: "#16263b" }, mt5: { bg: "#1b1b1d", tx: "#c8c8c8", gr: "#262629" }, dark: { bg: "#0e1626", tx: "#c9d4e5", gr: "#162033" }, light: { bg: "#ffffff", tx: "#1f2937", gr: "#e5e7eb" }, terminal: { bg: "#07120d", tx: "#8dffc0", gr: "#0e1f17" } };
+const THEMES = { wolf: { bg: "#101D2E", tx: "#d6e2f2", gr: "#16263b" }, mt5: { bg: "#161B22", tx: "#E6EDF3", gr: "#21262D" }, dark: { bg: "#0e1626", tx: "#c9d4e5", gr: "#162033" }, light: { bg: "#ffffff", tx: "#1f2937", gr: "#e5e7eb" }, terminal: { bg: "#07120d", tx: "#8dffc0", gr: "#0e1f17" } };
 function applyTheme() { const n = $("theme").value; sv("theme", n); document.documentElement.dataset.theme = n; const T = THEMES[n];
   const o = { layout: { background: { color: T.bg }, textColor: T.tx }, grid: { vertLines: { color: T.gr }, horzLines: { color: T.gr } } }; main.applyOptions(o); rs.applyOptions(o); mc.applyOptions(o); }
 $("theme").value = ls("theme", "wolf"); $("theme").onchange = applyTheme; applyTheme();
@@ -351,7 +354,7 @@ function buildMulti() {
   MS.forEach((cfg, i) => { const d = document.createElement("div"); d.className = "mcell";
     d.innerHTML = `<select class="ms">${ALL.map(([s, n]) => `<option value="${s}">${n}</option>`).join("")}</select> <select class="mt">${[[60, "M1"], [300, "M5"], [900, "M15"], [3600, "H1"]].map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select><div class="mc"></div>`;
     box.appendChild(d); const s = d.querySelector(".ms"), t = d.querySelector(".mt"); s.value = cfg[0]; t.value = cfg[1];
-    const ch = createChart(d.querySelector(".mc"), th), cd = ch.addCandlestickSeries({ upColor: "#00D084", downColor: "#F04452", borderUpColor: "#00D084", borderDownColor: "#F04452", wickUpColor: "#00D084", wickDownColor: "#F04452" }), e2 = ch.addLineSeries({ color: "#3b9cff", lineWidth: 1, priceLineVisible: false });
+    const ch = createChart(d.querySelector(".mc"), th), cd = ch.addCandlestickSeries({ upColor: "#26A69A", downColor: "#EF5350", borderUpColor: "#26A69A", borderDownColor: "#EF5350", wickUpColor: "#26A69A", wickDownColor: "#EF5350" }), e2 = ch.addLineSeries({ color: "#3b9cff", lineWidth: 1, priceLineVisible: false });
     const load = async () => { try { const g = +t.value, c = (await fetchAll(s.value, [[g, 300]], 2))[g]; cd.setData(c); e2.setData(line(c, ema(c.map(x => x.close), 20))); } catch (_) {} };
     s.onchange = t.onchange = () => { MS[i] = [s.value, +t.value]; sv("layout", MS); load(); }; mcells.push({ d, load }); });
 }

@@ -50,3 +50,8 @@ export async function callFn(name, body) {
   const r = await fetch(`${DEF.u}/functions/v1/${name}`, { method: "POST", headers: hdr(t), body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({ error: "bad reply " + r.status })); if (j.error) throw new Error(j.error); return j;
 }
+export async function dbGet(path) { const t = await token(); return (await fetch(`${DEF.u}/rest/v1/${path}`, { headers: hdr(t) })).json(); }
+export async function dbWrite(path, method, body) {
+  const t = await token(); if (!t) throw new Error("Log in first (Tools > Account)");
+  const r = await fetch(`${DEF.u}/rest/v1/${path}`, { method, headers: { ...hdr(t), Prefer: "return=minimal" }, body: body ? JSON.stringify(body) : undefined });
+  if (!r.ok) throw new Error("Save failed (" + r.status + "). Did you run PART A10?"); }
