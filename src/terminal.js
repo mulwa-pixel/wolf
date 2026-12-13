@@ -1,8 +1,8 @@
-// MT5 Web style workspace (desktop): toolbar with timeframes, market watch with search, chart with one-click trading, toolbox dock.
+// MT5 Web workspace v2 (desktop): slim top bar, left icon rail, every tool opens in its own movable window.
 // Panels are only MOVED, never rebuilt, so every existing button keeps working. Phones keep the single-column app layout.
 const $ = id => document.getElementById(id), card = id => { const e = $(id); return e ? e.closest(".card") : null; };
 const el = (tag, cls) => { const e = document.createElement(tag); e.className = cls; return e; };
-if (!localStorage.getItem("mt5v")) { localStorage.setItem("theme", JSON.stringify("mt5")); localStorage.setItem("mt5v", "1"); } // MT5 look by default, once
+if (!localStorage.getItem("mt5v")) { localStorage.setItem("theme", JSON.stringify("mt5")); localStorage.setItem("mt5v", "1"); }
 const big = matchMedia("(min-width: 1100px)"), sec = t => document.querySelector(`.tab[data-t="${t}"]`);
 const price = () => { const s = $("sym"), r = s && document.querySelector(`#mw [data-s="${s.value}"]`); return r ? r.lastElementChild.textContent.trim().split(" ")[0] : "-"; };
 
@@ -35,18 +35,39 @@ function watchTools() {
   setInterval(() => { const f = q.value.trim().toLowerCase(), cur = ($("sym") || {}).value;
     mw.querySelectorAll("[data-s]").forEach(r => { r.style.display = !f || r.textContent.toLowerCase().includes(f) ? "" : "none"; r.classList.toggle("act", r.dataset.s === cur); }); }, 500);
 }
+const RAIL = [["a", "📋", "Signals"], ["t", "💱", "Trade"], ["h", "🕘", "History"], ["r", "🤖", "Robots"], ["g", "🔢", "Digits"], ["x", "🧩", "Deriv Bot"], ["d", "🐺", "Hound"], ["e", "🧪", "Lab"], ["b", "☁️", "Cloud"], ["c", "⚙️", "Tools"], ["s", "🎛️", "Chart"]];
+const wins = {}; let zTop = 60, nWin = 0;
+function content(key) {
+  const d = el("div", "wbi");
+  if (key === "a") { ["chk", "msx", "stats"].forEach(id => { const c = card(id); if (c) d.appendChild(c); }); return d; }
+  if (key === "s") { d.classList.add("cfg"); const row = (label, node) => { const r = el("div", "row"); r.innerHTML = `<span>${label}</span>`; r.appendChild(node); d.appendChild(r); };
+    ["tE", "tD", "tB", "tM", "tI", "tS"].forEach(id => { const e = $(id); if (e && e.closest("label")) d.appendChild(e.closest("label")); });
+    [["tz", "Time zone"], ["theme", "Theme"], ["lay", "Charts on screen"]].forEach(([id, l]) => { const e = $(id); if (e) row(l, e); });
+    const bt = el("div", "row"); ["shot", "fs", "clr"].forEach(id => { const e = $(id); if (e) bt.appendChild(e); }); d.appendChild(bt); return d; }
+  const s = sec(key); if (!s) return null; s.hidden = false; return s;
+}
+function drag(w) { const h = w.querySelector(".wh");
+  h.onpointerdown = e => { if (e.target.classList.contains("wx")) return; const ox = e.clientX - w.offsetLeft, oy = e.clientY - w.offsetTop; h.setPointerCapture(e.pointerId);
+    h.onpointermove = m => { w.style.left = Math.max(0, m.clientX - ox) + "px"; w.style.top = Math.max(0, m.clientY - oy) + "px"; }; h.onpointerup = () => { h.onpointermove = null; }; }; }
+const mark = () => document.querySelectorAll(".rail button").forEach(b => b.classList.toggle("on", !!wins[b.dataset.k] && !wins[b.dataset.k].hidden));
+function openWin(key, title) {
+  let w = wins[key];
+  if (!w) { const c = content(key); if (!c) return; w = el("div", "win"); w.innerHTML = `<div class="wh"><b>${title}</b><span class="wx">×</span></div><div class="wb"></div>`;
+    w.querySelector(".wb").appendChild(c); w.style.left = 330 + 26 * (nWin % 7) + "px"; w.style.top = 70 + 26 * (nWin++ % 7) + "px";
+    document.body.appendChild(w); wins[key] = w; drag(w); w.onpointerdown = () => { w.style.zIndex = ++zTop; };
+    w.querySelector(".wx").onclick = () => { w.hidden = true; mark(); }; } else w.hidden = !w.hidden;
+  w.style.zIndex = ++zTop; mark();
+}
 function build() {
   toolbar(); watchTools(); const w = widget();
   if (!big.matches) { const a = sec("a"); if (a) a.prepend(w); return; }
   const wrap = $("wrap"), charts = $("charts"), tabs = $("tabs"); if (!wrap || !charts || !tabs) return;
   document.body.classList.add("term-on");
-  const term = el("div", "term"), left = el("aside", "tleft"), center = el("div", "tcenter"), right = el("aside", "tright"), dock = el("div", "tdock");
+  const term = el("div", "term"), rail = el("nav", "rail"), left = el("aside", "tleft"), center = el("div", "tcenter"), store = el("div", "tdock"); store.id = "winstore"; store.hidden = true;
+  RAIL.forEach(([k, ic, name]) => { const b = el("button", ""); b.dataset.k = k; b.title = name; b.innerHTML = `${ic}<small>${name}</small>`; b.onclick = () => openWin(k, name); rail.appendChild(b); });
   const mw = card("mw"); if (mw) left.appendChild(mw);
-  const mainCard = charts.querySelector(".card:has(#main)"); if (mainCard) mainCard.appendChild(w);
-  center.appendChild(charts);
-  ["chk", "msx", "stats"].forEach(id => { const c = card(id); if (c) right.appendChild(c); });
-  dock.appendChild(tabs); ["b", "d", "e", "c"].forEach(t => { const s = sec(t); if (s) { s.hidden = true; dock.appendChild(s); } });
-  const a = sec("a"); if (a) a.remove(); const ba = tabs.querySelector('[data-t="a"]'); if (ba) ba.remove();
-  term.append(left, center, right, dock); wrap.replaceWith(term);
+  const mainCard = charts.querySelector(".card:has(#main)"); if (mainCard) mainCard.appendChild(w); center.appendChild(charts);
+  store.appendChild(tabs); ["a", "b", "d", "e", "c"].forEach(t => { const s = sec(t); if (s) { s.hidden = true; store.appendChild(s); } });
+  term.append(rail, left, center); wrap.replaceWith(term); document.body.appendChild(store);
 }
 build(); big.addEventListener("change", () => location.reload());

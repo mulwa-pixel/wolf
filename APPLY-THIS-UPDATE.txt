@@ -1,0 +1,14 @@
+WOLF update: icon rail + windows, working Digits, Deriv Bot launcher
+====================================================================
+1. Copy everything in this zip into your project folder (C:\WEB.DEV\wolf), keeping the same folder names:
+     src\ui.js        (new)        src\dbot.js     (new)       src\digits.js   (new)
+     src\terminal.js  (REPLACES)   src\terminal.css (REPLACES)
+     supabase\functions\digits\index.ts (new)
+2. Open src\main.js and make ONE change near the top (the import lines):
+     - DELETE the line:  import "./digits-ui.js";
+     - After the line:   import "./desk.js";   ADD these two lines:
+           import "./digits.js";
+           import "./dbot.js";
+   The import order must end up as: mobile.css, terminal.css, terminal.js, desk.js, digits.js, dbot.js
+3. Deploy the digits function:   npx supabase functions deploy digits --no-verify-jwt
+4. npm run build, then git add . / git commit / git push, wait for Netlify, hard refresh (Ctrl+Shift+R).
