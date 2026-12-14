@@ -11,9 +11,10 @@ const s = addSection("g", "Digits", `<div class="card"><h3>Digits (demo)</h3>
  <div class="card"><h3>Live digits</h3><div id="dchips"></div><div id="dsig" class="row"></div><div id="dstat"></div></div>
  <div class="card"><h3>Frequency (last 2,000 ticks)</h3><div id="dbars"></div></div>
  <div class="card"><h3>Session</h3><div id="dpl" class="row"></div><div id="dlog"></div></div>`);
-if (s) init();
+if (s) { try { init(); } catch (e) { s.insertAdjacentHTML("afterbegin", `<p class="n">Digits error: ${e.message}</p>`); console.error(e); } }
 function init() {
-  const $ = id => document.getElementById(id), tr = []; let digs = [], unsub = null, sym = null, pip = 2, run = false, busy = false, lastT = 0; const sess = { n: 0, pl: 0 };
+  const NOEL = new Proxy({}, { get: (t, k) => k === "value" ? "" : k === "checked" ? false : () => NOEL, set: () => true });
+  const $ = id => document.getElementById(id) || (console.warn("Digits: missing #" + id), NOEL), tr = []; let digs = [], unsub = null, sym = null, pip = 2, run = false, busy = false, lastT = 0; const sess = { n: 0, pl: 0 };
   const dig = p => +Number(p).toFixed(pip).slice(-1), K = () => +$("dk").value || 3, B = () => +$("db").value || 0;
   function ruleAt(a, i) { const k = K(), b = B(), last = a.slice(i - k, i); if (i < k) return null; const rev = $("dmode").value === "rev";
     if ($("dkind").value === "EO") { const ev = last.every(x => x % 2 === 0), od = last.every(x => x % 2 === 1); if (!ev && !od) return null; const even = rev ? od : ev;
@@ -45,5 +46,5 @@ function init() {
     if (sess.n >= (+$("dmax").value || 20) || sess.pl <= -(+$("dcap").value || 5)) { $("dnote").textContent = "Stopped: session limit reached."; stop(); return; }
     const sg = ruleAt(digs, digs.length); if (sg) place(sg); }
   $("dauto").onclick = () => { if (run) return stop(); run = true; sess.n = 0; sess.pl = 0; $("dnote").textContent = ""; $("dauto").textContent = "Stop auto-trading"; };
-  ["dkind", "dmode", "dk", "db"].forEach(id => $(id).addEventListener("change", render)); $("sym").addEventListener("change", load); load();
+  ["dkind", "dmode", "dk", "db"].forEach(id => $(id).addEventListener("change", render)); $("sym").addEventListener("change", load); load().catch(e => { $("dnote").textContent = "Load failed: " + e.message; });
 }

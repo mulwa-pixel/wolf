@@ -19,18 +19,20 @@ html:root[data-theme=mt5] body { background: var(--bg); }
 .step { display: inline-flex; gap: 3px; } .step input { width: 64px; text-align: center; } .presets { display: flex; gap: 6px; padding: 6px 0; }
 @media (min-width: 1100px) {
   body.term-on { overflow: hidden; padding-bottom: 0; } body.term-on #bar { position: static; } body.term-on #tf, body.term-on #ct { display: none; }
-  .term { display: grid; grid-template-columns: 56px 260px minmax(0, 1fr); gap: 6px; padding: 6px; height: calc(100vh - 100px); }
+  .term { display: grid; grid-template-columns: 56px 260px minmax(0, 1fr); gap: 6px; padding: 6px; height: calc(100vh - 96px); }
   .rail { display: flex; flex-direction: column; gap: 2px; padding: 4px 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; overflow-y: auto; scrollbar-width: none; }
-  .rail button { height: 50px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 18px; background: transparent; border: 0; border-left: 2px solid transparent; border-radius: 0 !important; }
+  .rail button { height: clamp(34px, calc((100vh - 130px) / 11), 52px); padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 18px; background: transparent; border: 0; border-left: 2px solid transparent; border-radius: 0 !important; }
   .rail button small { font-size: 8.5px; color: var(--mut); letter-spacing: .2px; } .rail button:hover { background: var(--p2); } .rail button.on { background: var(--p2); border-left-color: var(--acc); } .rail button.on small { color: var(--tx); }
   .tleft { overflow-y: auto; min-height: 0; scrollbar-width: thin; } .tcenter { min-height: 0; min-width: 0; } .tleft .card { margin: 0 0 6px; padding: 8px; } .term .row { padding: 3px 0; font-size: 12px; }
   .tcenter #charts { display: flex; flex-direction: column; height: 100%; gap: 6px; } .tcenter #charts > .card { margin: 0; min-height: 0; padding: 2px; }
   .tcenter #charts > .card:has(#main) { flex: 1 1 0; position: relative; } .tcenter #charts > .card:has(#rsi) { flex: 0 0 19%; } .tcenter #macdc { flex: 0 0 17%; }
   .tcenter #main, .tcenter #rsi, .tcenter #macd { height: 100% !important; min-height: 0; }
 }
-.win { position: fixed; z-index: 60; width: min(660px, 94vw); height: 430px; min-width: 320px; min-height: 180px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 16px 48px rgba(0,0,0,.6); resize: both; overflow: hidden; }
+.win { position: fixed; z-index: 60; width: min(600px, 94vw); height: min(440px, calc(100vh - 110px)); min-width: 320px; min-height: 180px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 16px 48px rgba(0,0,0,.6); resize: both; overflow: hidden; }
 .win .wh { display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; background: var(--p2); border-bottom: 1px solid var(--line); cursor: move; font-size: 12px; user-select: none; } .win .wx { cursor: pointer; padding: 0 6px; font-size: 16px; }
 .win .wb { flex: 1; overflow: auto; padding: 6px; } .win .tab { display: block !important; } .win .tab[hidden] { display: none !important; } .win .wbi .card { margin: 0 0 6px; } .win .cfg label.tg { margin: 0 6px 6px 0; }
 .dchip { display: inline-block; width: 22px; height: 26px; line-height: 26px; text-align: center; margin: 1px; border-radius: 3px; font-family: var(--mono); font-size: 13px; background: var(--p2); } .dchip.hi { background: color-mix(in srgb, var(--acc) 40%, var(--p2)); } .dchip.lo { background: color-mix(in srgb, var(--dn) 38%, var(--p2)); }
 .dbar { display: grid; grid-template-columns: 22px 1fr 110px; align-items: center; gap: 6px; font: 11px var(--mono); padding: 1px 0; } .dbar i { display: block; height: 9px; background: var(--acc); border-radius: 2px; } .dbar.top i { background: var(--up); } .dbar.bot i { background: var(--dn); }
 @media (max-width: 900px) { .oct { position: static; width: auto; margin-bottom: 8px; } .tfs { display: none; } .neword { display: none; } #tabs { overflow-x: auto; } #tabs button { flex: 0 0 auto; padding-left: 16px; padding-right: 16px; } }
+@media (min-width: 1100px) { body.term-on #bar { flex-wrap: nowrap; gap: 6px; padding: 6px 12px; } body.term-on #bar #st { white-space: nowrap; font-size: 11px; margin-left: 8px; } body.term-on #bar select { max-width: 190px; } }
+.win .wh > span { display: flex; align-items: center; } .win .wp { cursor: pointer; opacity: .45; margin-right: 10px; font-size: 12px; } .win.pin .wp { opacity: 1; } .win.pin { border-color: var(--acc); }

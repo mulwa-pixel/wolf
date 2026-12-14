@@ -1,14 +1,11 @@
-WOLF update: icon rail + windows, working Digits, Deriv Bot launcher
-====================================================================
-1. Copy everything in this zip into your project folder (C:\WEB.DEV\wolf), keeping the same folder names:
-     src\ui.js        (new)        src\dbot.js     (new)       src\digits.js   (new)
-     src\terminal.js  (REPLACES)   src\terminal.css (REPLACES)
-     supabase\functions\digits\index.ts (new)
-2. Open src\main.js and make ONE change near the top (the import lines):
-     - DELETE the line:  import "./digits-ui.js";
-     - After the line:   import "./desk.js";   ADD these two lines:
-           import "./digits.js";
-           import "./dbot.js";
-   The import order must end up as: mobile.css, terminal.css, terminal.js, desk.js, digits.js, dbot.js
-3. Deploy the digits function:   npx supabase functions deploy digits --no-verify-jwt
-4. npm run build, then git add . / git commit / git push, wait for Netlify, hard refresh (Ctrl+Shift+R).
+WOLF update 2: cleaner top bar, one-window-at-a-time with pin, digits error guard, sourcemaps
+==============================================================================================
+Copy these into your project (same folders), replacing the old ones:
+   src\terminal.js   src\terminal.css   src\digits.js   src\dbot.js   vite.config.js
+(src\ui.js and supabase\functions\digits are from the previous patch: keep them.)
+If you have NOT yet done the previous patch's step 2, do it now in src\main.js:
+   delete  import "./digits-ui.js";   and after  import "./desk.js";  add:
+       import "./digits.js";
+       import "./dbot.js";
+Then: npm run build  ->  git add .  ->  git commit -m "windows v2"  ->  git push  -> hard refresh (Ctrl+Shift+R).
+If the red JS error appears again, press F12, click the red error in the Console and send me the file name and line shown.

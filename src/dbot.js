@@ -5,7 +5,7 @@ const s = addSection("x", "Deriv Bot", `<div class="card"><h3>Deriv Bot (DBot)</
  <div class="row"><span>Bot site address</span><input id="dburl" placeholder="https://your-bot.netlify.app" style="width:220px"></div>
  <button id="dbopen" class="pri">Open Deriv Bot</button> <button id="dbembed">Show inside this window</button> <span id="dbmsg" class="m"></span><div id="dbframe"></div></div>`);
 if (s) {
-  const $ = id => document.getElementById(id); $("dburl").value = localStorage.getItem("dbot_url") || "";
+  const $ = id => document.getElementById(id) || {}; $("dburl").value = localStorage.getItem("dbot_url") || "";
   const url = () => { const u = $("dburl").value.trim(); localStorage.setItem("dbot_url", u); return /^https?:\/\//.test(u) ? u : ""; };
   $("dbopen").onclick = () => { const u = url(); if (!u) { $("dbmsg").textContent = "Paste your Deriv Bot site address first."; return; } window.open(u, "dbot", "width=1280,height=860"); };
   $("dbembed").onclick = () => { const u = url(); if (!u) { $("dbmsg").textContent = "Paste your Deriv Bot site address first."; return; }

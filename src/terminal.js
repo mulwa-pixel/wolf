@@ -28,7 +28,7 @@ function toolbar() {
   [["M1", 60], ["M5", 300], ["M15", 900], ["H1", 3600]].forEach(([n, v]) => btn(n, "tf", v)); [["Candles", "c"], ["Line", "l"], ["Area", "a"]].forEach(([n, v]) => btn(n, "ct", v));
   const no = el("button", "pri neword"); no.textContent = "+ New Order"; no.onclick = () => { const w = document.querySelector(".oct"); if (w) w.classList.toggle("off"); };
   t.after(g); bar.appendChild(no);
-  setInterval(() => g.querySelectorAll(".tfb").forEach(b => b.classList.toggle("on", $(b.dataset.sel).value === b.dataset.v)), 400);
+  setInterval(() => g.querySelectorAll(".tfb").forEach(b => b.classList.toggle("on", ($(b.dataset.sel) || {}).value === b.dataset.v)), 400);
 }
 function watchTools() {
   const mw = $("mw"); if (!mw) return; const q = el("input", "mwq"); q.placeholder = "Search symbol…"; mw.parentElement.insertBefore(q, mw);
@@ -36,27 +36,31 @@ function watchTools() {
     mw.querySelectorAll("[data-s]").forEach(r => { r.style.display = !f || r.textContent.toLowerCase().includes(f) ? "" : "none"; r.classList.toggle("act", r.dataset.s === cur); }); }, 500);
 }
 const RAIL = [["a", "📋", "Signals"], ["t", "💱", "Trade"], ["h", "🕘", "History"], ["r", "🤖", "Robots"], ["g", "🔢", "Digits"], ["x", "🧩", "Deriv Bot"], ["d", "🐺", "Hound"], ["e", "🧪", "Lab"], ["b", "☁️", "Cloud"], ["c", "⚙️", "Tools"], ["s", "🎛️", "Chart"]];
-const wins = {}; let zTop = 60, nWin = 0;
+const wins = {}, cache = {}; let zTop = 60;
 function content(key) {
+  if (cache[key]) return cache[key];
   const d = el("div", "wbi");
   if (key === "a") { ["chk", "msx", "stats"].forEach(id => { const c = card(id); if (c) d.appendChild(c); }); return d; }
   if (key === "s") { d.classList.add("cfg"); const row = (label, node) => { const r = el("div", "row"); r.innerHTML = `<span>${label}</span>`; r.appendChild(node); d.appendChild(r); };
     ["tE", "tD", "tB", "tM", "tI", "tS"].forEach(id => { const e = $(id); if (e && e.closest("label")) d.appendChild(e.closest("label")); });
     [["tz", "Time zone"], ["theme", "Theme"], ["lay", "Charts on screen"]].forEach(([id, l]) => { const e = $(id); if (e) row(l, e); });
-    const bt = el("div", "row"); ["shot", "fs", "clr"].forEach(id => { const e = $(id); if (e) bt.appendChild(e); }); d.appendChild(bt); return d; }
+    const bt = el("div", "row"); ["shot", "fs", "clr"].forEach(id => { const e = $(id); if (e) bt.appendChild(e); }); d.appendChild(bt); cache.s = d; return d; }
   const s = sec(key); if (!s) return null; s.hidden = false; return s;
 }
 function drag(w) { const h = w.querySelector(".wh");
-  h.onpointerdown = e => { if (e.target.classList.contains("wx")) return; const ox = e.clientX - w.offsetLeft, oy = e.clientY - w.offsetTop; h.setPointerCapture(e.pointerId);
+  h.onpointerdown = e => { if (e.target.classList.contains("wx") || e.target.classList.contains("wp")) return; const ox = e.clientX - w.offsetLeft, oy = e.clientY - w.offsetTop; h.setPointerCapture(e.pointerId);
     h.onpointermove = m => { w.style.left = Math.max(0, m.clientX - ox) + "px"; w.style.top = Math.max(0, m.clientY - oy) + "px"; }; h.onpointerup = () => { h.onpointermove = null; }; }; }
 const mark = () => document.querySelectorAll(".rail button").forEach(b => b.classList.toggle("on", !!wins[b.dataset.k] && !wins[b.dataset.k].hidden));
 function openWin(key, title) {
   let w = wins[key];
-  if (!w) { const c = content(key); if (!c) return; w = el("div", "win"); w.innerHTML = `<div class="wh"><b>${title}</b><span class="wx">×</span></div><div class="wb"></div>`;
-    w.querySelector(".wb").appendChild(c); w.style.left = 330 + 26 * (nWin % 7) + "px"; w.style.top = 70 + 26 * (nWin++ % 7) + "px";
-    document.body.appendChild(w); wins[key] = w; drag(w); w.onpointerdown = () => { w.style.zIndex = ++zTop; };
-    w.querySelector(".wx").onclick = () => { w.hidden = true; mark(); }; } else w.hidden = !w.hidden;
-  w.style.zIndex = ++zTop; mark();
+  if (!w) { const c = content(key); if (!c) return; w = el("div", "win"); w.hidden = true;
+    w.innerHTML = `<div class="wh"><b>${title}</b><span><span class="wp" title="Keep this window open">📌</span><span class="wx">×</span></span></div><div class="wb"></div>`;
+    w.querySelector(".wb").appendChild(c); document.body.appendChild(w); wins[key] = w; drag(w); w.onpointerdown = () => { w.style.zIndex = ++zTop; };
+    w.querySelector(".wx").onclick = () => { w.hidden = true; mark(); }; w.querySelector(".wp").onclick = e => { w.classList.toggle("pin"); e.stopPropagation(); }; }
+  const show = w.hidden;
+  if (show) { Object.values(wins).forEach(o => { if (o !== w && !o.classList.contains("pin")) o.hidden = true; });   // one tool at a time, unless pinned
+    const n = Object.values(wins).filter(o => o !== w && !o.hidden).length; if (!w.style.left) { w.style.left = 336 + 30 * n + "px"; w.style.top = 62 + 30 * n + "px"; } }
+  w.hidden = !show; w.style.zIndex = ++zTop; mark();
 }
 function build() {
   toolbar(); watchTools(); const w = widget();
@@ -67,7 +71,8 @@ function build() {
   RAIL.forEach(([k, ic, name]) => { const b = el("button", ""); b.dataset.k = k; b.title = name; b.innerHTML = `${ic}<small>${name}</small>`; b.onclick = () => openWin(k, name); rail.appendChild(b); });
   const mw = card("mw"); if (mw) left.appendChild(mw);
   const mainCard = charts.querySelector(".card:has(#main)"); if (mainCard) mainCard.appendChild(w); center.appendChild(charts);
-  store.appendChild(tabs); ["a", "b", "d", "e", "c"].forEach(t => { const s = sec(t); if (s) { s.hidden = true; store.appendChild(s); } });
+  store.appendChild(tabs); const cfg = content("s"); if (cfg) store.appendChild(cfg); // chart controls leave the top bar now
+  ["a", "b", "d", "e", "c"].forEach(t => { const s = sec(t); if (s) { s.hidden = true; store.appendChild(s); } });
   term.append(rail, left, center); wrap.replaceWith(term); document.body.appendChild(store);
 }
 build(); big.addEventListener("change", () => location.reload());
