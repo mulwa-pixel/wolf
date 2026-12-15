@@ -1,12 +1,10 @@
 // Trade desk: open and closed contracts with live profit, and robots (one per market + strategy, each with its own stake, limits and exits).
 import { signals, callFn, dbGet, dbWrite } from "./cloud.js";
 import { ALL } from "./hound.js";
-const $ = id => document.getElementById(id), tabs = $("tabs"), host = document.querySelector(".tdock") || $("side");
-if (tabs && host) {
+const $ = id => document.getElementById(id), sec = k => document.querySelector(`.tab[data-t="${k}"]`);
+if (sec("t") && sec("h") && sec("r")) {
 const sign = x => (+x >= 0 ? "+" : "") + (+x).toFixed(2), when = t => new Date(t * 1000).toISOString().slice(5, 16).replace("T", " ");
-function addTab(key, label) { const b = document.createElement("button"); b.dataset.t = key; b.textContent = label; tabs.appendChild(b);
-  const s = document.createElement("section"); s.className = "tab"; s.dataset.t = key; s.hidden = true; host.appendChild(s); return s; }
-const tTrade = addTab("t", "Trade"), tHist = addTab("h", "History"), tBots = addTab("r", "Robots");
+const tTrade = $("trtable"), tHist = sec("h"), tBots = sec("r");
 let rows = [], live = {}, bots = [];
 const tr = (cells, cls = "") => `<div class="trow ${cls}">${cells.map(c => `<span>${c}</span>`).join("")}</div>`, why = r => r.exit_reason || (r.res ? "expiry" : "…");
 function render() {

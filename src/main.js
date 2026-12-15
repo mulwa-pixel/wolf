@@ -1,10 +1,9 @@
 import { createChart } from "lightweight-charts";
-import "./mobile.css";
+import "./app.css";
 import "./digits.js";
-import "./terminal.css";
-import "./terminal.js";
 import "./desk.js";
 import "./dbot.js";
+import "./layout.js";
 import { fetchAll, fetchDeep } from "./data.js";
 import { subscribe, request, state as dstate, reconnect } from "./deriv.js";
 import { initBot, trade } from "./bot.js";
@@ -53,8 +52,9 @@ const line = (c, v) => c.map((x, i) => isNaN(v[i]) ? null : { time: x.time, valu
 
 // ---- themes, overlay toggles, tabs ----
 const THEMES = { wolf: { bg: "#101D2E", tx: "#d6e2f2", gr: "#16263b" }, mt5: { bg: "#161B22", tx: "#E6EDF3", gr: "#21262D" }, dark: { bg: "#0e1626", tx: "#c9d4e5", gr: "#162033" }, light: { bg: "#ffffff", tx: "#1f2937", gr: "#e5e7eb" }, terminal: { bg: "#07120d", tx: "#8dffc0", gr: "#0e1f17" } };
+const mcharts = []; let themeOpts = {}; // every chart on screen follows the theme, including the 2/4-chart grid
 function applyTheme() { const n = $("theme").value; sv("theme", n); document.documentElement.dataset.theme = n; const T = THEMES[n];
-  const o = { layout: { background: { color: T.bg }, textColor: T.tx }, grid: { vertLines: { color: T.gr }, horzLines: { color: T.gr } } }; main.applyOptions(o); rs.applyOptions(o); mc.applyOptions(o); }
+  const o = { layout: { background: { color: T.bg }, textColor: T.tx }, grid: { vertLines: { color: T.gr }, horzLines: { color: T.gr } } }; themeOpts = o; [main, rs, mc, ...mcharts].forEach(c => c.applyOptions(o)); }
 $("theme").value = ls("theme", "wolf"); $("theme").onchange = applyTheme; applyTheme();
 const tgl = ls("tgl", [true, false, false, true]), IDS = ["tE", "tD", "tB", "tM", "tI", "tS"]; IDS.forEach((id, i) => $(id).checked = !!tgl[i]);
 const vis = () => { [l10, l20].forEach(s => s.applyOptions({ visible: $("tE").checked })); [dU, dL].forEach(s => s.applyOptions({ visible: $("tD").checked }));
@@ -62,6 +62,7 @@ const vis = () => { [l10, l20].forEach(s => s.applyOptions({ visible: $("tE").ch
   cs.applyOptions({ visible: $("ct").value === "c" }); lnS.applyOptions({ visible: $("ct").value === "l" }); arS.applyOptions({ visible: $("ct").value === "a" });
   [iT, iK, iA, iB].forEach(s => s.applyOptions({ visible: $("tI").checked })); [stK, stD].forEach(s => s.applyOptions({ visible: $("tS").checked })); sv("tgl", IDS.map(id => $(id).checked)); };
 IDS.forEach(id => $(id).onchange = vis); vis();
+$("tI").addEventListener("change", () => run()); // Ichimoku projects 26 candles ahead, so it is only loaded while switched on
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
   document.querySelectorAll(".tab").forEach(t => t.hidden = t.dataset.t !== b.dataset.t); });
@@ -72,7 +73,7 @@ function applyTZ() {
   const f = (t, o) => new Intl.DateTimeFormat("en-GB", { timeZone: z, ...o }).format(new Date(t * 1000));
   const o = { localization: { timeFormatter: t => f(t, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) },
     timeScale: { tickMarkFormatter: t => f(t, { hour: "2-digit", minute: "2-digit" }) } };
-  main.applyOptions(o); rs.applyOptions(o);
+  main.applyOptions(o); rs.applyOptions(o); mc.applyOptions(o);
 }
 $("tz").onchange = applyTZ; applyTZ();
 
@@ -80,7 +81,9 @@ $("tz").onchange = applyTZ; applyTZ();
 let lines = [];
 const drawSR = () => { lines.forEach(l => cs.removePriceLine(l));
   lines = ls("sr_" + sym(), []).map(p => cs.createPriceLine({ price: p, color: "#ff9800", lineWidth: 1, axisLabelVisible: true, title: "S/R" })); };
-main.subscribeClick(p => { if (!p.point) return; const pr = cs.coordinateToPrice(p.point.y); if (pr == null) return;
+let srOn = false; // tapping a chart only draws a line when the pen is switched on, so scrolling on a phone never drops stray lines
+$("sr").onclick = () => { srOn = !srOn; $("sr").setAttribute("aria-pressed", srOn); $("sr").textContent = "✏️ Draw S/R: " + (srOn ? "on" : "off"); };
+main.subscribeClick(p => { if (!srOn || !p.point) return; const pr = cs.coordinateToPrice(p.point.y); if (pr == null) return;
   sv("sr_" + sym(), [...ls("sr_" + sym(), []), +pr.toFixed(2)]); drawSR(); });
 $("clr").onclick = () => { sv("sr_" + sym(), []); drawSR(); };
 
@@ -198,7 +201,7 @@ async function run() {
     const D = await fetchAll(sym()), P = prepare(D), c = P.M5.c, S = $("strat").value, P2 = S === "V3" ? null : prepare2(D);
     const cc = D[+$("tf").value] || c, ccl = cc.map(x => x.close); cs.setData(cc); if (liveC && liveC.time > cc[cc.length - 1].time) cs.update(liveC);
     lnS.setData(cc.map((x, i) => ({ time: x.time, value: ccl[i] }))); arS.setData(cc.map((x, i) => ({ time: x.time, value: ccl[i] })));
-    const ich = ichimoku(cc, +$("tf").value); iT.setData(ich.t); iK.setData(ich.k); iA.setData(ich.a); iB.setData(ich.b);
+    const ich = $("tI").checked ? ichimoku(cc, +$("tf").value) : { t: [], k: [], a: [], b: [] }; iT.setData(ich.t); iK.setData(ich.k); iA.setData(ich.a); iB.setData(ich.b);
     const sto = stoch(cc); stK.setData(line(cc, sto.k)); stD.setData(line(cc, sto.d));
     l10.setData(line(cc, ema(ccl, 10))); l20.setData(line(cc, ema(ccl, 20))); const dn = donchian(cc, 20); dU.setData(line(cc, dn.up)); dL.setData(line(cc, dn.lo));
     const bb = bands(cc); bU.setData(line(cc, bb.up)); bM.setData(line(cc, bb.mid)); bL.setData(line(cc, bb.lo));
@@ -355,7 +358,7 @@ function buildMulti() {
   MS.forEach((cfg, i) => { const d = document.createElement("div"); d.className = "mcell";
     d.innerHTML = `<select class="ms">${ALL.map(([s, n]) => `<option value="${s}">${n}</option>`).join("")}</select> <select class="mt">${[[60, "M1"], [300, "M5"], [900, "M15"], [3600, "H1"]].map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select><div class="mc"></div>`;
     box.appendChild(d); const s = d.querySelector(".ms"), t = d.querySelector(".mt"); s.value = cfg[0]; t.value = cfg[1];
-    const ch = createChart(d.querySelector(".mc"), th), cd = ch.addCandlestickSeries({ upColor: "#26A69A", downColor: "#EF5350", borderUpColor: "#26A69A", borderDownColor: "#EF5350", wickUpColor: "#26A69A", wickDownColor: "#EF5350" }), e2 = ch.addLineSeries({ color: "#3b9cff", lineWidth: 1, priceLineVisible: false });
+    const ch = createChart(d.querySelector(".mc"), { ...th, ...themeOpts }); mcharts.push(ch); const cd = ch.addCandlestickSeries({ upColor: "#26A69A", downColor: "#EF5350", borderUpColor: "#26A69A", borderDownColor: "#EF5350", wickUpColor: "#26A69A", wickDownColor: "#EF5350" }), e2 = ch.addLineSeries({ color: "#3b9cff", lineWidth: 1, priceLineVisible: false });
     const load = async () => { try { const g = +t.value, c = (await fetchAll(s.value, [[g, 300]], 2))[g]; cd.setData(c); e2.setData(line(c, ema(c.map(x => x.close), 20))); } catch (_) {} };
     s.onchange = t.onchange = () => { MS[i] = [s.value, +t.value]; sv("layout", MS); load(); }; mcells.push({ d, load }); });
 }

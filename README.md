@@ -1,3 +1,5 @@
+> **Latest changes:** see [CHANGES.md](CHANGES.md) – new Digits workspace, docked responsive layout, bug fixes.
+
 # Deriv V3 Analyzer (Volatility 75 1s)
 
 ## Run it (no experience needed)

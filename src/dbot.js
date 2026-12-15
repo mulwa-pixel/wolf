@@ -1,6 +1,6 @@
 // Deriv Bot launcher: your own deployed Deriv Bot (DBot) site, opened as a pop-out window (or embedded if the browser allows it).
-import { addSection } from "./ui.js";
-const s = addSection("x", "Deriv Bot", `<div class="card"><h3>Deriv Bot (DBot)</h3>
+const s = document.querySelector('.tab[data-t="x"]');
+if (s) s.innerHTML = (`<div class="card"><h3>Deriv Bot (DBot)</h3>
  <p class="m">Your Deriv Bot site runs as its own app with its own Deriv login. Paste its address once; this button then opens it next to the workstation.</p>
  <div class="row"><span>Bot site address</span><input id="dburl" placeholder="https://your-bot.netlify.app" style="width:220px"></div>
  <button id="dbopen" class="pri">Open Deriv Bot</button> <button id="dbembed">Show inside this window</button> <span id="dbmsg" class="m"></span><div id="dbframe"></div></div>`);
