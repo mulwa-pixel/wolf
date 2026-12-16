@@ -1,155 +1,202 @@
-// Digits workspace: live last-digit analysis with visuals, a rule lab, and optional DEMO digit trading (Supabase "digits" function).
-// Analysis is descriptive statistics on past ticks. It does not predict the next tick.
-import { request, subscribe } from "./deriv.js";
+// Digits page. One persistent DOM that is updated in place on every tick, so rings fill, bars grow and the tape slides (CSS transitions).
+// History comes from ticks_history; live ticks come from the shared feed (never a second subscription).
+// Everything shown DESCRIBES past ticks; none of it predicts the next tick.
+import { request } from "./deriv.js";
 import { callFn } from "./cloud.js";
-import { digitsFromPrices, analyseDigits, verdict, rolling, runStats, expectedRunHist, testRule, proportionTest, probOf } from "./digit-engine.js";
-import { digitCircles, freqBars, digitStrip, lineChart, equityChart, heatmap, runChart, gapBars, ouTable, esc, pc, fmtP } from "./digit-charts.js";
+import { feed, onTick, get, fmt, rate, changePct } from "./feed.js";
+import { digitsFromPrices, analyseDigits, verdict, rolling, runStats, expectedRunHist, testRule, proportionTest } from "./digit-engine.js";
+import { lineChart, equityChart, runChart, fmtP, pc } from "./digit-charts.js";
+import { el, esc, flash, tween, spark, sparkSvg, Tape } from "./live-ui.js";
 
 const root = document.getElementById("digitsView");
 if (root) { try { init(root); } catch (e) { root.innerHTML = `<div class="card"><p class="n">Digits failed to start: ${esc(e.message)}</p></div>`; console.error(e); } }
 
 function init(root) {
   const ls = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-  const cfg = { win: 1000, kind: "ou", barrier: 4, mode: "reversion", k: 3, edge: 5, ...ls("dg_cfg", {}) };
+  const cfg = { win: 1000, kind: "ou", barrier: 4, digit: 7, mode: "reversion", k: 3, edge: 5, ...ls("dg_cfg", {}) };
   const save = () => localStorage.setItem("dg_cfg", JSON.stringify(cfg));
-  const st = { sym: null, prices: [], times: [], pip: null, unsub: null, ready: false, token: 0, started: false, err: "" };
-  const trade = { run: false, busy: false, lastT: 0, lastIdx: -1, n: 0, pl: 0, rows: [] };
-  const sel = (id, opts, v) => `<select id="${id}">${opts.map(([val, l]) => `<option value="${val}" ${String(val) === String(v) ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+  const st = { sym: null, prices: [], times: [], pip: null, ready: false, token: 0, started: false, err: "", lastDigits: 0 };
+  const trade = { run: false, busy: false, lastT: 0, n: 0, pl: 0, rows: [] };
+  const symEl = () => document.getElementById("sym");
+  const Z = 2.81, C = 2 * Math.PI * 26;
 
+  const segHtml = (id, opts, v) => `<div class="seg" id="${id}">${opts.map(([val, l]) => `<button data-v="${val}" class="${String(val) === String(v) ? "on" : ""}">${l}</button>`).join("")}</div>`;
   root.innerHTML = `
-  <section class="card dg-head"><div class="dg-title"><div><h2 id="dg-sym">Digits</h2><p class="m" id="dg-meta">Open this tab to start the live feed.</p></div><span id="dg-live" class="pill">● idle</span></div>
-    <div class="dg-ctl">
-      <label>Sample${sel("dg-win", [[100, "Last 100"], [250, "Last 250"], [500, "Last 500"], [1000, "Last 1,000"], [2500, "Last 2,500"], [5000, "Last 5,000"], [10000, "All loaded"]], cfg.win)}</label>
-      <label>Focus${sel("dg-kind", [["ou", "Over / Under"], ["eo", "Even / Odd"]], cfg.kind)}</label>
-      <label>Barrier${sel("dg-bar", [...Array(9).keys()].map(b => [b, `Over ${b} / Under ${b + 1}`]), cfg.barrier)}</label>
-      <button id="dg-reload" title="Reload history">↻ Reload</button></div></section>
-  <section class="card dg-verdict" id="dg-verdict"></section>
-  <section class="card"><h3>Digit frequency <span class="m">(ring = share · σ = distance from 10%)</span></h3><div id="dg-circ"></div><p class="m small">Green = most common, red = least common, ▲ = latest digit. A σ beyond ±2.8 is the only deviation that survives checking ten digits at once.</p></section>
-  <div class="dg-cols">
-    <section class="card"><h3>Distribution vs random</h3><div id="dg-freq"></div><p class="m small">Dashed line = 10%, shaded = ±2σ noise band for this sample size.</p><div id="dg-diag"></div></section>
-    <section class="card"><h3>Live tape</h3><div id="dg-strip"></div><div id="dg-streak"></div><div id="dg-live2"></div></section>
+  <div class="pgh dgh"><div><h1>Digits analysis</h1><p>Live last-digit statistics for the selected market. Updates on every tick.</p></div>
+    <div class="dglive"><span class="live" id="dg-state"><i class="ldot"></i><span>CONNECTING</span></span><span class="m small" id="dg-rate"></span></div></div>
+  <div class="mstrip" id="dg-mk" role="listbox" aria-label="Markets"></div>
+  <div class="dg-hero">
+   <section class="card tickcard"><div class="ch"><h3 id="dg-name">—</h3><span class="m small" id="dg-meta">loading…</span></div>
+     <div class="bigp"><span id="dg-main">…</span><span id="dg-dig" class="bd big">–</span></div>
+     <div class="hchg"><b id="dg-chg" class="chg">0.00%</b><span class="m small" id="dg-streak"></span></div>
+     ${sparkSvg("dg")}
+     <div class="ch tapeh"><span class="m small">Latest digits</span>${segHtml("dg-kind", [["ou", "Over/Under"], ["eo", "Even/Odd"]], cfg.kind)}</div><div id="dg-tape"></div></section>
+   <section class="card orbcard"><div class="ch"><h3>Digit distribution</h3>${segHtml("dg-win", [[100, "100"], [250, "250"], [500, "500"], [1000, "1K"], [5000, "5K"]], cfg.win)}</div>
+     <div class="orbs" id="dg-orbs">${[...Array(10).keys()].map(d => `<button class="orb" data-d="${d}" aria-label="Digit ${d}"><svg viewBox="0 0 64 64"><circle class="bg" cx="32" cy="32" r="26"/><circle class="fg" cx="32" cy="32" r="26" transform="rotate(-90 32 32)" stroke-dasharray="0 ${C.toFixed(1)}"/></svg><span class="on">${d}</span><b class="op">–</b><small class="oz">–</small><i class="rk"></i></button>`).join("")}</div>
+     <p class="m small">Ring = share of ticks. <span class="y">Green</span> most common · <span class="n">red</span> least · pulsing = latest digit · tap a digit to inspect it.</p></section>
   </div>
-  <div class="dg-cols">
-    <section class="card"><h3>Over / Under by barrier</h3><div id="dg-ou"></div><p class="m small">Bar = seen, tick = theory. Shaded rows = selected barrier.</p></section>
-    <section class="card"><h3>Even / Odd · High / Low</h3><div id="dg-eo"></div><h3 id="dg-rollh" class="sub">Rolling share</h3><div id="dg-roll"></div></section>
+  <div class="tiles">
+   <div class="tile" id="t-verdict"><small>Randomness check</small><b>…</b><span class="m"></span></div>
+   <div class="tile"><small>Chi-square p-value</small><b id="t-chi">–</b><span class="m" id="t-chi2"></span></div>
+   <div class="tile"><small>Next-digit dependence</small><b id="t-lag">–</b><span class="m" id="t-lag2"></span></div>
+   <div class="tile"><small>Ticks analysed</small><b id="t-n">–</b><span class="m" id="t-n2"></span></div>
   </div>
-  <div class="dg-cols">
-    <section class="card"><h3>Next-digit map <span class="m">(row = previous, col = next)</span></h3><div id="dg-heat"></div><div id="dg-heatnote" class="m small"></div></section>
-    <section class="card"><h3>Streaks <span id="dg-runh" class="m"></span></h3><div id="dg-runs"></div><h3 class="sub">Ticks since each digit last printed <span class="m">(| = average)</span></h3><div id="dg-gaps"></div><p class="m small">"Overdue" digits are not more likely: each tick is independent in a fair generator.</p></section>
+  <section class="card" id="dg-why"></section>
+  <div class="dg-two">
+   <section class="card"><div class="ch"><h3>Over / Under</h3><div class="pills" id="dg-bar">${[...Array(9).keys()].map(b => `<button data-b="${b}" class="${b === cfg.barrier ? "on" : ""}">${b}</button>`).join("")}</div></div>
+     <div class="meters">
+      <div class="meter" id="m-over"><div class="mh"><span class="ml">OVER</span><b class="mv">–</b></div><div class="mbar"><i></i><u></u></div><div class="mf"><span class="mt"></span><span class="mz"></span></div></div>
+      <div class="meter" id="m-under"><div class="mh"><span class="ml">UNDER</span><b class="mv">–</b></div><div class="mbar"><i></i><u></u></div><div class="mf"><span class="mt"></span><span class="mz"></span></div></div>
+      <div class="meter" id="m-even"><div class="mh"><span class="ml">EVEN</span><b class="mv">–</b></div><div class="mbar"><i></i><u></u></div><div class="mf"><span class="mt"></span><span class="mz"></span></div></div>
+      <div class="meter" id="m-odd"><div class="mh"><span class="ml">ODD</span><b class="mv">–</b></div><div class="mbar"><i></i><u></u></div><div class="mf"><span class="mt"></span><span class="mz"></span></div></div></div>
+     <div class="recent" id="dg-recent"></div></section>
+   <section class="card"><div class="ch"><h3>Frequency vs random</h3><span class="m small">band = ±2σ noise</span></div>
+     <div class="vplot" id="dg-vp"><div class="vband"></div><div class="vref"><span>10%</span></div>${[...Array(10).keys()].map(d => `<div class="vb" data-d="${d}"><span class="vv">–</span><div class="vt"><i></i></div><span class="vl">${d}</span></div>`).join("")}</div>
+     <div class="insp" id="dg-insp"></div></section>
   </div>
-  <section class="card"><h3>Rule lab (history only)</h3>
-    <div class="dg-ctl">
-      <label>Behaviour${sel("dg-mode", [["reversion", "Reversion: bet against a run"], ["momentum", "Momentum: bet with a run"]], cfg.mode)}</label>
-      <label>Run length K<input id="dg-k" type="number" min="1" max="20" value="${cfg.k}"></label>
-      <label>Payout margin %<input id="dg-edge" type="number" min="0" max="30" step="0.5" value="${cfg.edge}"></label></div>
-    <div id="dg-rule"></div></section>
-  <details class="card"><summary>Demo auto-trading (demo account only, via your Supabase function)</summary>
-    <p class="m small">Places 1-tick demo contracts when the rule above fires once per run. Statistically this does not beat the payout margin; use it to test, not to earn.</p>
-    <div class="dg-ctl"><label>Stake (max 2)<input id="dg-stk" type="number" value="1" min="1" max="2"></label><label>Max trades<input id="dg-max" type="number" value="20" min="1"></label><label>Loss cap<input id="dg-cap" type="number" value="5" min="1"></label>
-    <button id="dg-auto" class="pri">Start demo trading</button></div><p id="dg-note" class="m"></p><div id="dg-pl" class="row"></div><div id="dg-log"></div></details>`;
+  <div class="dg-two">
+   <section class="card"><div class="ch"><h3 id="dg-rollh">Rolling share</h3></div><div id="dg-roll"></div></section>
+   <section class="card"><div class="ch"><h3>Next-digit map</h3><span class="m small">row = previous · column = next</span></div><div class="heat" id="dg-heat"><div></div>${[...Array(10).keys()].map(b => `<div class="hax">${b}</div>`).join("")}${[...Array(10).keys()].map(a => `<div class="hax">${a}</div>${[...Array(10).keys()].map(b => `<div class="hc" data-a="${a}" data-b="${b}"><span></span></div>`).join("")}`).join("")}</div><p class="m small" id="dg-heatnote"></p></section>
+  </div>
+  <div class="dg-two">
+   <section class="card"><div class="ch"><h3>Streak lengths</h3><span class="m small" id="dg-runh"></span></div><div id="dg-runs"></div><p class="m small">Left bar = seen · right bar = expected by chance.</p></section>
+   <section class="card"><div class="ch"><h3>Ticks since last seen</h3><span class="m small">| = average gap</span></div><div class="gaps" id="dg-gaps">${[...Array(10).keys()].map(d => `<div class="gp"><b>${d}</b><div class="tk"><i></i><u></u></div><span>–</span></div>`).join("")}</div><p class="m small">A digit that is "overdue" is not more likely next: each tick is independent in a fair generator.</p></section>
+  </div>
+  <section class="card"><div class="ch"><h3>Rule lab</h3><span class="m small">tests an idea on history only</span></div>
+    <div class="ctl"><label>Behaviour<select id="dg-mode"><option value="reversion">Reversion: bet against a run</option><option value="momentum">Momentum: bet with a run</option></select></label>
+     <label>Run length K<input id="dg-k" type="number" min="1" max="20" value="${cfg.k}"></label><label>Payout margin %<input id="dg-edge" type="number" min="0" max="30" step="0.5" value="${cfg.edge}"></label></div><div id="dg-rule"></div></section>
+  <details class="card"><summary>Demo auto-trading (demo account only)</summary>
+    <p class="m small">Places 1-tick demo contracts through your Supabase function when the rule above fires once per run. It cannot beat the payout margin over time; use it to test the plumbing.</p>
+    <div class="ctl"><label>Stake (max 2)<input id="dg-stk" type="number" value="1" min="1" max="2"></label><label>Max trades<input id="dg-max" type="number" value="20" min="1"></label><label>Loss cap<input id="dg-cap" type="number" value="5" min="1"></label><button id="dg-auto" class="pri">Start demo trading</button></div>
+    <p id="dg-note" class="m"></p><div id="dg-pl" class="row"></div><div id="dg-log"></div></details>`;
 
-  const $ = id => root.querySelector("#" + id), symEl = () => document.getElementById("sym");
-  const visible = () => document.body.dataset.view === "digits";
+  const $ = id => root.querySelector("#" + id);
+  const tape = new Tape($("dg-tape"), 70, d => (cfg.kind === "eo" ? (d % 2 ? "odd" : "even") : d > cfg.barrier ? "hi" : "lo"));
+  const orbs = [...root.querySelectorAll(".orb")], vbs = [...root.querySelectorAll(".vb")], hcs = [...root.querySelectorAll(".hc")], gps = [...root.querySelectorAll(".gp")];
+  $("dg-mode").value = cfg.mode;
+  const visible = () => document.body.dataset.page === "digits";
+  const sym = () => symEl()?.value;
 
   // ---- data ----
   const decoded = () => digitsFromPrices(st.prices, st.pip);
-  function addTick(q, e) { const L = st.times.length; if (L && e === st.times[L - 1] && q === st.prices[L - 1]) return;
-    st.prices.push(q); st.times.push(e); if (st.prices.length > 10500) { st.prices.splice(0, 500); st.times.splice(0, 500); } schedule(); tradeTick(); }
+  function addTick(q, e) { const L = st.times.length; if (L && e === st.times[L - 1] && q === st.prices[L - 1]) return false;
+    st.prices.push(q); st.times.push(e); if (st.prices.length > 10500) { st.prices.splice(0, 500); st.times.splice(0, 500); } return true; }
   async function load() {
-    const sym = symEl()?.value; if (!sym) { setTimeout(load, 300); return; } const tk = ++st.token; st.started = true; st.err = "";
-    st.unsub && st.unsub(); Object.assign(st, { sym, prices: [], times: [], pip: null, ready: false }); const buf = [];
-    $("dg-live").textContent = "● loading"; $("dg-live").className = "pill warn"; draw();
-    st.unsub = subscribe({ ticks: sym, subscribe: 1 }, m => { if (m.msg_type !== "tick" || tk !== st.token) return; const t = m.tick, q = +t.quote; if (!Number.isFinite(q)) return;
-      if (st.pip == null && t.pip_size != null) st.pip = t.pip_size; if (!st.ready) buf.push([q, t.epoch]); else addTick(q, t.epoch); });
-    try { const m = await request({ ticks_history: sym, end: "latest", count: 5000, style: "ticks" }, 60000); if (tk !== st.token) return;
+    const s = sym(); if (!s) { setTimeout(load, 300); return; } const tk = ++st.token; st.started = true; st.err = "";
+    Object.assign(st, { sym: s, prices: [], times: [], pip: get(s).dec, ready: false }); root.classList.add("loading"); setState("LOADING", "warn"); paintHero(true);
+    try { const m = await request({ ticks_history: s, end: "latest", count: 5000, style: "ticks" }, 60000); if (tk !== st.token) return;
       const h = m.history || {}; st.prices = (h.prices || []).map(Number); st.times = (h.times || []).map(Number); if (m.pip_size != null) st.pip = m.pip_size;
-    } catch (e) { if (tk !== st.token) return; st.err = "History failed (" + e.message + "). Showing live ticks only."; }
-    const last = st.times.at(-1) ?? 0; buf.forEach(([q, e]) => { if (e > last) { st.prices.push(q); st.times.push(e); } });
-    st.ready = true; draw();
+    } catch (e) { if (tk !== st.token) return; st.err = "History unavailable (" + e.message + "): using live ticks only."; }
+    const fd = get(s), last = st.times.at(-1) ?? 0; fd.ticks.forEach(t => { if (t.e > last) { st.prices.push(t.p); st.times.push(t.e); } });
+    st.ready = true; root.classList.remove("loading"); paintHero(true); stats();
   }
-  let timer = 0; function schedule() { if (timer || !visible()) return; timer = setTimeout(() => { timer = 0; draw(); }, 350); }
+  function setState(t, cls) { const n = $("dg-state"); n.className = "live " + (cls || ""); n.lastChild.textContent = t; }
 
-  // ---- rendering ----
-  const row = (a, b, cls = "") => `<div class="row"><span>${a}</span><span class="${cls}">${b}</span></div>`;
-  const zcls = z => (Math.abs(z) >= 2.81 ? "n" : Math.abs(z) >= 2 ? "w" : "y");
-  function draw() {
-    const name = symEl()?.selectedOptions?.[0]?.text || st.sym || "";
-    $("dg-sym").textContent = name ? name + " · digits" : "Digits";
-    if (!st.ready && !st.prices.length) { $("dg-meta").textContent = st.err || "Loading ticks…"; return; }
-    const { digits: all, decimals } = decoded(), digits = all.slice(-Math.min(cfg.win, all.length)), n = digits.length, b = cfg.barrier, eo = cfg.kind === "eo";
-    const lastP = st.prices.at(-1), age = st.times.length ? Date.now() / 1000 - st.times.at(-1) : null;
-    $("dg-meta").textContent = `${all.length.toLocaleString()} ticks loaded · ${decimals} decimals · last ${lastP ?? "–"}${st.err ? " · " + st.err : ""}`;
-    const lv = $("dg-live"), fresh = age !== null && age < 15; lv.textContent = fresh ? "● live" : "● stale"; lv.className = "pill " + (fresh ? "ok" : "warn");
-    if (n < 30) { $("dg-verdict").innerHTML = `<p class="m">Need at least 30 ticks (have ${n}).</p>`; return; }
-    const a = analyseDigits(digits, { barrier: b, short: 100 }), v = verdict(a), sd = Math.sqrt(.25 / 100);
+  // ---- live hero: runs on every tick of the selected market ----
+  function paintHero(reset) {
+    const s = sym(), d = get(s), name = feed.symbols.find(x => x[0] === s)?.[1] || s; $("dg-name").textContent = name;
+    const txt = fmt(d), c = changePct(d); $("dg-main").textContent = txt.slice(0, -1); $("dg-dig").textContent = txt.slice(-1);
+    $("dg-chg").textContent = (c >= 0 ? "▲ +" : "▼ ") + c.toFixed(2) + "%"; $("dg-chg").className = "chg " + (c >= 0 ? "up" : "dn"); spark(root.querySelector(".tickcard svg"), d.ticks.slice(-90).map(x => x.p));
+    const r = rate(d); $("dg-rate").textContent = r ? r.toFixed(1) + " ticks/s" : "";
+    const age = d.at ? (Date.now() - d.at) / 1000 : null; if (st.ready) age !== null && age < 12 ? setState("LIVE", "ok") : setState("STALE", "warn");
+    if (reset) { const ds = digitsFromPrices(st.prices.length ? st.prices.slice(-60) : d.ticks.map(x => x.p), st.pip ?? d.dec).digits; tape.reset(ds); }
+  }
+  onTick((s, d) => { chipUpd(s, d); if (s !== sym() || !st.started || !st.ready) return;
+    if (!addTick(d.price, d.ticks.at(-1).e)) return;
+    if (visible()) { paintHero(false); flash($("dg-dig"), d.dir); tape.add(Number(d.price.toFixed(st.dec ?? d.dec ?? 2).slice(-1))); }
+    tradeTick(); schedule(); });
 
-    $("dg-verdict").innerHTML = `<div class="vd ${v.level}"><b>${esc(v.headline)}</b><span class="m">${n.toLocaleString()} ticks · chi-square ${a.chiSquare.statistic.toFixed(1)} (p ${fmtP(a.chiSquare.p)}) · lag-1 r ${a.lag1.toFixed(3)}</span></div><ul>${v.notes.map(t => `<li>${esc(t)}</li>`).join("")}</ul>`;
-    $("dg-circ").innerHTML = digitCircles(a.stats, a.hot, a.cold, a.last);
-    $("dg-freq").innerHTML = freqBars(a.stats, n);
-    const dr = a.drift.reduce((p, q) => (Math.abs(q.z) > Math.abs(p.z) ? q : p));
-    $("dg-diag").innerHTML = row("Chi-square (9 df)", `${a.chiSquare.statistic.toFixed(2)} · p ${fmtP(a.chiSquare.p)}${a.chiSquare.adequate ? "" : " (sample too small)"}`, a.chiSquare.p < .01 ? "n" : a.chiSquare.p < .05 ? "w" : "y")
-      + row("Most / least common", `${a.hot} (${pc(a.frequencies[a.hot])}) / ${a.cold} (${pc(a.frequencies[a.cold])})`)
-      + row("Lag-1 correlation", a.lag1.toFixed(3) + ` (noise ±${(3 / Math.sqrt(n)).toFixed(3)})`, Math.abs(a.lag1) > 3 / Math.sqrt(n) ? "w" : "y")
-      + row("Last 100 vs earlier: biggest shift", `digit ${dr.d}: ${pc(dr.short)} vs ${pc(dr.long)} (z ${dr.z.toFixed(1)})`, zcls(dr.z));
+  // ---- market strip ----
+  const chips = {};
+  function buildStrip() { const box = $("dg-mk"); box.innerHTML = ""; feed.symbols.forEach(([s, n]) => { const b = el("button", "mchip", `<span>${n}</span><b class="bd" data-k="d">–</b><em data-k="p">…</em>`); b.dataset.s = s; box.appendChild(b); chips[s] = b; chipUpd(s, get(s)); }); markChip(); }
+  const chipUpd = (s, d) => { const b = chips[s]; if (!b) return; b.querySelector('[data-k="p"]').textContent = fmt(d); b.querySelector('[data-k="d"]').textContent = d.price == null ? "–" : fmt(d).slice(-1); };
+  const markChip = () => { for (const [s, b] of Object.entries(chips)) b.classList.toggle("act", s === sym()); chips[sym()]?.scrollIntoView({ inline: "center", block: "nearest" }); };
+  $("dg-mk").onclick = e => { const b = e.target.closest(".mchip"); if (b) { symEl().value = b.dataset.s; symEl().dispatchEvent(new Event("change")); } };
+  addEventListener("wolf:markets", buildStrip);
 
-    // live tape
-    const zone = d => (eo ? d % 2 === 0 : d > b), lab = eo ? ["EVEN", "ODD"] : [`HIGH >${b}`, `LOW ≤${b}`], run = runStats(digits, zone, 12), cur = run.current, pz = eo ? .5 : (9 - b) / 10;
-    const pSide = cur.value ? pz : 1 - pz;
-    $("dg-strip").innerHTML = digitStrip(digits, 40, cfg.kind, eo ? 0 : b + .5);
-    $("dg-streak").innerHTML = row("Current streak", `<b>${cur.length}× ${cur.value ? lab[0] : lab[1]}</b>`) + row("Chance of a streak this long", pc(pSide ** cur.length, cur.length > 5 ? 2 : 1)) + row("Longest in sample", run.longest + " ticks");
-    const wins = [20, 50, 100].filter(w => w <= n);
-    $("dg-live2").innerHTML = wins.map(w => { const s = digits.slice(-w), t = proportionTest(s.filter(zone).length, w, pz);
-      return row(`${lab[0]} in last ${w}`, `${pc(t.rate, 0)} <small class="m">(theory ${pc(pz, 0)})</small>`, zcls(t.z)); }).join("");
-    // tables
-    $("dg-ou").innerHTML = ouTable(a.overUnder, b);
-    const P = a.parity; $("dg-eo").innerHTML = [["Even", P.even], ["Odd", P.odd], ["High 5–9", P.high], ["Low 0–4", P.low]].map(([l, t]) => row(l, `${pc(t.rate)} <small class="m">z ${t.z.toFixed(2)}</small>`, zcls(t.z))).join("")
-      + row("Even/odd runs test", Number.isFinite(a.runsEO.z) ? `z ${a.runsEO.z.toFixed(2)}${Math.abs(a.runsEO.z) > 3 ? " (unusual)" : ""}` : "–", Math.abs(a.runsEO.z) > 3 ? "n" : "y");
+  // ---- heavy stats: throttled, updates existing nodes in place ----
+  let timer = 0; function schedule() { if (timer || !visible()) return; timer = setTimeout(() => { timer = 0; stats(); }, 400); }
+  const zone = () => (cfg.kind === "eo" ? d => d % 2 === 0 : d => d > cfg.barrier);
+  function meter(id, label, t, theory) { const m = $(id), v = t.rate; m.querySelector(".ml").textContent = label; tween(m.querySelector(".mv"), v * 100, x => x.toFixed(1) + "%");
+    m.querySelector(".mbar i").style.width = (v * 100).toFixed(1) + "%"; m.querySelector(".mbar u").style.left = (theory * 100).toFixed(1) + "%";
+    m.querySelector(".mt").textContent = "theory " + (theory * 100).toFixed(0) + "%"; const z = m.querySelector(".mz"); z.textContent = "z " + (t.z >= 0 ? "+" : "") + t.z.toFixed(1); z.className = "mz " + (Math.abs(t.z) >= Z ? "n" : Math.abs(t.z) >= 2 ? "w" : ""); }
+  function stats() {
+    if (!st.ready && !st.prices.length) return; const { digits: all, decimals } = decoded(), n0 = Math.min(cfg.win, all.length), digits = all.slice(-n0), n = digits.length, b = cfg.barrier;
+    st.dec = decimals; $("dg-meta").textContent = `${all.length.toLocaleString()} ticks loaded · ${decimals} dp${st.err ? " · " + st.err : ""}`;
+    if (n < 30) return; const a = analyseDigits(digits, { barrier: b, short: 100 }), v = verdict(a), last = a.last;
+    // orbs
+    const mx = Math.max(...a.frequencies, .1); orbs.forEach((o, d) => { const s = a.stats[d]; o.querySelector(".fg").setAttribute("stroke-dasharray", `${(C * Math.min(1, s.f / mx)).toFixed(1)} ${C.toFixed(1)}`);
+      tween(o.querySelector(".op"), s.f * 100, x => x.toFixed(1) + "%"); const z = o.querySelector(".oz"); z.textContent = (s.z >= 0 ? "+" : "") + s.z.toFixed(1) + "σ"; z.className = "oz" + (s.flag ? " flag" : "");
+      o.classList.toggle("hot", d === a.hot); o.classList.toggle("cold", d === a.cold); o.classList.toggle("cur", d === last); o.classList.toggle("sel", d === cfg.digit); o.querySelector(".rk").textContent = d === a.hot ? "▲ most" : d === a.cold ? "▼ least" : ""; });
+    // tiles
+    const tv = $("t-verdict"); tv.className = "tile " + v.level; tv.querySelector("b").textContent = v.headline; tv.querySelector("span").textContent = "chi-square, parity, runs, transitions";
+    $("t-chi").textContent = fmtP(a.chiSquare.p); $("t-chi2").textContent = `χ² ${a.chiSquare.statistic.toFixed(1)} · 9 df`;
+    $("t-lag").textContent = (a.lag1 >= 0 ? "+" : "") + a.lag1.toFixed(3); $("t-lag2").textContent = `noise ±${(3 / Math.sqrt(n)).toFixed(3)}`;
+    tween($("t-n"), n, x => Math.round(x).toLocaleString()); $("t-n2").textContent = n < 500 ? "collect 500+ for firm reads" : "sample of " + all.length.toLocaleString() + " loaded";
+    $("dg-why").innerHTML = `<div class="ch"><h3>What the numbers say</h3></div><ul class="why">${v.notes.map(t => `<li>${esc(t)}</li>`).join("")}</ul>`;
+    // meters
+    const o = a.overUnder[b]; meter("m-over", `OVER ${b} · digits ${b + 1}–9`, o.over, (9 - b) / 10);
+    const u = a.overUnder[b + 1]; meter("m-under", `UNDER ${b + 1} · digits 0–${b}`, u.under, (b + 1) / 10);
+    meter("m-even", "EVEN", a.parity.even, .5); meter("m-odd", "ODD", a.parity.odd, .5);
+    const zn = zone(), pz = cfg.kind === "eo" ? .5 : (9 - b) / 10, wins = [20, 50, 100].filter(w => w <= n);
+    $("dg-recent").innerHTML = `<div class="rc-h">${cfg.kind === "eo" ? "Even" : "Over " + b} in the most recent ticks</div>` + wins.map(w => { const t = proportionTest(digits.slice(-w).filter(zn).length, w, pz);
+      return `<div class="rc"><span>last ${w}</span><div class="mbar sm"><i style="width:${(t.rate * 100).toFixed(0)}%"></i><u style="left:${pz * 100}%"></u></div><b class="${Math.abs(t.z) >= 2 ? "w" : ""}">${pc(t.rate, 0)}</b></div>`; }).join("");
+    // streak line
+    const run = runStats(digits, zn, 12), cur = run.current, lab = cfg.kind === "eo" ? ["EVEN", "ODD"] : [`OVER ${b}`, `UNDER ${b + 1}`];
+    $("dg-streak").textContent = `${cur.length}× ${cur.value ? lab[0] : lab[1]} in a row · chance ${pc((cur.value ? pz : 1 - pz) ** cur.length, cur.length > 5 ? 2 : 1)}`; tape.recolor();
+    // bars + band
+    const sd = Math.sqrt(.09 / n), top = Math.max(.14, ...a.frequencies.map(f => f + .02), .1 + 2.5 * sd), vp = $("dg-vp");
+    vp.querySelector(".vband").style.cssText = `--bf:${((.1 - 2 * sd) / top).toFixed(4)};--hf:${(4 * sd / top).toFixed(4)}`; vp.querySelector(".vref").style.cssText = `--bf:${(.1 / top).toFixed(4)}`;
+    vbs.forEach((x, d) => { const s = a.stats[d]; const bar = x.querySelector(".vt i"); bar.style.height = (s.f / top * 100).toFixed(1) + "%"; bar.dataset.v = (s.f * 100).toFixed(1);
+      x.className = "vb" + (s.flag ? (s.z > 0 ? " up" : " dn") : Math.abs(s.z) > 2 ? " mid" : "") + (d === cfg.digit ? " sel" : "") + (d === last ? " cur" : ""); });
+    // inspector for the selected digit
+    const D = cfg.digit, ds = a.stats[D], gp = a.gaps[D]; $("dg-insp").innerHTML = `<div class="ih">Digit <b class="bd">${D}</b></div>
+      <div class="ig"><div><small>Matches ${D}</small><b>${pc(ds.f, 1)}</b><span class="m">theory 10%</span></div><div><small>Differs ${D}</small><b>${pc(1 - ds.f, 1)}</b><span class="m">theory 90%</span></div>
+      <div><small>Since last</small><b>${gp.since}</b><span class="m">avg gap ${Number.isFinite(gp.avg) ? gp.avg.toFixed(1) : "–"}</span></div><div><small>z-score</small><b class="${ds.flag ? "n" : ""}">${ds.z >= 0 ? "+" : ""}${ds.z.toFixed(2)}</b><span class="m">${ds.flag ? "beyond band" : "within noise"}</span></div></div>`;
+    // rolling, heat, runs, gaps
     const win = Math.min(100, Math.max(20, Math.floor(n / 5))), step = Math.max(1, Math.floor(n / 150));
-    $("dg-rollh").textContent = `Rolling ${eo ? "even" : "high (>" + b + ")"} share · window ${win}`;
-    $("dg-roll").innerHTML = lineChart(rolling(digits, zone, win, step), { expected: pz, sd: Math.sqrt(pz * (1 - pz) / win), label: "Rolling share", total: n });
-    const T = a.transitions; $("dg-heat").innerHTML = heatmap(T);
-    $("dg-heatnote").textContent = T.adequate ? `Independence test p ${fmtP(T.p)} (${T.p < .01 ? "dependence detected" : "no dependence"}). Brighter = further from chance; blue above, orange below.` : "Need ~500+ ticks for a reliable independence test; colours shown are indicative only.";
-    $("dg-runh").textContent = `(${eo ? "even/odd" : "high/low"} runs)`;
-    $("dg-runs").innerHTML = runChart(run.hist, expectedRunHist(run.runs ? n : 0, pz, 12).slice(0, 13), 12) + `<p class="m small">Left bar = runs of that length seen, right bar = expected by chance.</p>`;
-    $("dg-gaps").innerHTML = gapBars(a.gaps);
+    $("dg-rollh").textContent = `Rolling ${cfg.kind === "eo" ? "even" : "over " + b} share · window ${win}`;
+    $("dg-roll").innerHTML = lineChart(rolling(digits, zn, win, step), { expected: pz, sd: Math.sqrt(pz * (1 - pz) / win), label: "Rolling share", total: n });
+    const T = a.transitions; hcs.forEach(h => { const A = +h.dataset.a, B = +h.dataset.b, z = T.z[A][B]; h.style.setProperty("--k", Math.min(1, Math.abs(z) / 3.5).toFixed(2)); h.dataset.s = z >= 0 ? "p" : "n"; h.firstChild.textContent = T.m[A][B]; h.title = `${A} → ${B}: ${T.m[A][B]} (z ${z.toFixed(2)})`; });
+    $("dg-heatnote").textContent = T.adequate ? `Independence test p ${fmtP(T.p)}: ${T.p < .01 ? "dependence detected" : "no dependence found"}.` : "Need ~500+ ticks for a firm independence test.";
+    $("dg-runh").textContent = cfg.kind === "eo" ? "even / odd runs" : `over / under ${b} runs`; $("dg-runs").innerHTML = runChart(run.hist, expectedRunHist(n, pz, 12), 12);
+    const gm = Math.max(12, ...a.gaps.map(g => g.since), ...a.gaps.map(g => g.avg || 0)); gps.forEach((g, d) => { const x = a.gaps[d]; g.querySelector("i").style.width = Math.min(100, x.since / gm * 100) + "%"; g.querySelector("u").style.left = Math.min(100, (x.avg || 0) / gm * 100) + "%"; g.lastChild.textContent = x.since; });
     drawRule(digits);
   }
   function drawRule(digits) {
-    const out = $("dg-rule"), k = Math.max(1, Math.min(20, Math.round(cfg.k))), edge = Math.max(0, Math.min(.3, cfg.edge / 100));
-    const r = testRule(digits, { kind: cfg.kind, runLength: k, barrier: cfg.barrier, mode: cfg.mode, edge }), t = proportionTest(r.wins, r.bets, r.expectedRate || .5);
-    const line = (n, s) => row(n, s.bets ? `${s.bets} bets · ${pc(s.hitRate)} vs ${pc(s.expectedRate)} · z ${s.z.toFixed(2)}` : "no bets", Math.abs(s.z) >= 2 ? "w" : "y");
-    out.innerHTML = row("Rule", `${cfg.mode} · K=${k} · ${cfg.kind === "eo" ? "even/odd" : "barrier " + cfg.barrier}`) + row("Events (one per run)", r.bets)
-      + row("Hit rate / chance", `${pc(r.hitRate)} / ${pc(r.expectedRate)}`) + row("Break-even hit rate (after margin)", pc(r.breakEven), r.hitRate >= r.breakEven ? "y" : "n")
-      + row("z-score · p", `${Number.isFinite(r.z) ? r.z.toFixed(2) : "–"} · ${fmtP(t.pValue)}`, Math.abs(r.z) >= 2 ? "w" : "y")
-      + row("Net (stakes, margin applied)", (r.net >= 0 ? "+" : "") + r.net.toFixed(1), r.net >= 0 ? "y" : "n") + line("First 70%", r.inSample) + line("Last 30% (out of sample)", r.outSample) + equityChart(r.curve)
-      + `<p class="m small">${!r.bets ? "No qualifying runs in this sample." : Math.abs(r.z) < 2 ? "Hit rate is within noise of chance, so there is no evidence of an edge. With the payout margin the expected result is a slow loss." : "A |z| above 2 happens by chance about 1 time in 20 per rule tried. If the last 30% disagrees with the first 70%, it was noise."}</p>`;
+    const k = Math.max(1, Math.min(20, Math.round(cfg.k))), edge = Math.max(0, Math.min(.3, cfg.edge / 100)), r = testRule(digits, { kind: cfg.kind, runLength: k, barrier: cfg.barrier, mode: cfg.mode, edge }), t = proportionTest(r.wins, r.bets, r.expectedRate || .5);
+    const ln = (nme, s) => `<div class="row"><span>${nme}</span><span class="${Math.abs(s.z) >= 2 ? "w" : ""}">${s.bets ? `${s.bets} bets · ${pc(s.hitRate)} vs ${pc(s.expectedRate)} · z ${s.z.toFixed(2)}` : "no bets"}</span></div>`;
+    $("dg-rule").innerHTML = `<div class="rule2"><div>${[["Events (one per run)", r.bets], ["Hit rate / chance", `${pc(r.hitRate)} / ${pc(r.expectedRate)}`], ["Break-even hit rate", pc(r.breakEven)], ["z-score · p", `${Number.isFinite(r.z) ? r.z.toFixed(2) : "–"} · ${fmtP(t.pValue)}`], ["Net (stakes, margin applied)", (r.net >= 0 ? "+" : "") + r.net.toFixed(1)]].map(([a, b]) => `<div class="row"><span>${a}</span><span>${b}</span></div>`).join("")}${ln("First 70%", r.inSample)}${ln("Last 30% (out of sample)", r.outSample)}</div><div>${equityChart(r.curve)}</div></div>
+      <p class="m small">${!r.bets ? "No qualifying runs in this sample." : Math.abs(r.z) < 2 ? "Hit rate is within noise of chance: no evidence of an edge. After the payout margin the expected result is a slow loss." : "|z| above 2 happens by chance about 1 time in 20 per rule tried. If the last 30% disagrees with the first 70%, it was noise."}</p>`;
   }
 
-  // ---- demo trading ----
+  // ---- demo trading (unchanged behaviour: demo only, via Supabase function) ----
   function signalNow() { const d = decoded().digits, k = Math.max(1, Math.round(cfg.k)), b = cfg.barrier; if (d.length < k + 2) return null;
-    const zone = cfg.kind === "eo" ? x => x % 2 : x => (x > b ? 1 : 0), z = zone(d.at(-1)); for (let i = 1; i <= k; i++) if (zone(d.at(-i)) !== z) return null;
-    if (zone(d.at(-k - 1)) === z) return null; // fire once, when the run first reaches K
-    const betB = cfg.mode === "momentum" ? z === 1 : z === 0;
-    if (cfg.kind === "eo") return { type: betB ? "DIGITODD" : "DIGITEVEN", label: betB ? "ODD" : "EVEN" };
+    const zf = cfg.kind === "eo" ? x => x % 2 : x => (x > b ? 1 : 0), z = zf(d.at(-1)); for (let i = 1; i <= k; i++) if (zf(d.at(-i)) !== z) return null; if (zf(d.at(-k - 1)) === z) return null;
+    const betB = cfg.mode === "momentum" ? z === 1 : z === 0; if (cfg.kind === "eo") return { type: betB ? "DIGITODD" : "DIGITEVEN", label: betB ? "ODD" : "EVEN" };
     return betB ? { type: "DIGITOVER", barrier: b, label: "OVER " + b } : { type: "DIGITUNDER", barrier: b + 1, label: "UNDER " + (b + 1) }; }
+  const row = (a, b, c = "") => `<div class="row"><span>${a}</span><span class="${c}">${b}</span></div>`;
   async function settle(t, k = 0) { try { const r = await callFn("digits", { mode: "status", contract_id: t.id }); if (r.sold) { t.profit = +r.profit; trade.pl += t.profit; drawTrade(); return; } } catch (_) {} if (k < 8) setTimeout(() => settle(t, k + 1), 2500); }
   async function place(sg) { trade.busy = true; trade.lastT = Date.now();
-    try { const r = await callFn("digits", { mode: "buy", symbol: st.sym, type: sg.type, barrier: sg.barrier, stake: Math.min(2, +$("dg-stk").value || 1) }); const t = { id: r.contract_id, label: sg.label, stake: r.stake, profit: null };
-      trade.rows.unshift(t); trade.n++; setTimeout(() => settle(t), 3500); } catch (e) { $("dg-note").textContent = e.message; if (/limit|log|owner/i.test(e.message)) stopTrade(); } finally { trade.busy = false; drawTrade(); } }
+    try { const r = await callFn("digits", { mode: "buy", symbol: st.sym, type: sg.type, barrier: sg.barrier, stake: Math.min(2, +$("dg-stk").value || 1) }); const t = { id: r.contract_id, label: sg.label, stake: r.stake, profit: null }; trade.rows.unshift(t); trade.n++; setTimeout(() => settle(t), 3500); }
+    catch (e) { $("dg-note").textContent = e.message; if (/limit|log|owner/i.test(e.message)) stopTrade(); } finally { trade.busy = false; drawTrade(); } }
   function stopTrade() { trade.run = false; $("dg-auto").textContent = "Start demo trading"; }
-  function tradeTick() { if (!trade.run || trade.busy || Date.now() - trade.lastT < 3000) return;
-    if (trade.n >= (+$("dg-max").value || 20) || trade.pl <= -(+$("dg-cap").value || 5)) { $("dg-note").textContent = "Stopped: session limit reached."; stopTrade(); return; }
-    const sg = signalNow(); if (sg) place(sg); }
+  function tradeTick() { if (!trade.run || trade.busy || Date.now() - trade.lastT < 3000) return; if (trade.n >= (+$("dg-max").value || 20) || trade.pl <= -(+$("dg-cap").value || 5)) { $("dg-note").textContent = "Stopped: session limit reached."; stopTrade(); return; } const sg = signalNow(); if (sg) place(sg); }
   function drawTrade() { $("dg-pl").innerHTML = `<span>Trades ${trade.n} · session P/L</span><b class="${trade.pl >= 0 ? "y" : "n"}">${trade.pl >= 0 ? "+" : ""}${trade.pl.toFixed(2)}</b>`;
     $("dg-log").innerHTML = trade.rows.slice(0, 10).map(t => row(`#${t.id} ${t.label} $${t.stake}`, t.profit == null ? "open" : (t.profit >= 0 ? "+" : "") + t.profit.toFixed(2), t.profit == null ? "m" : t.profit >= 0 ? "y" : "n")).join(""); }
   $("dg-auto").onclick = () => { if (trade.run) return stopTrade(); Object.assign(trade, { run: true, n: 0, pl: 0 }); $("dg-note").textContent = ""; $("dg-auto").textContent = "Stop demo trading"; };
 
   // ---- wiring ----
-  const bind = (id, key, num = true) => { $(id).onchange = () => { cfg[key] = num ? +$(id).value : $(id).value; save(); draw(); }; };
-  bind("dg-win", "win"); bind("dg-kind", "kind", false); bind("dg-bar", "barrier"); bind("dg-mode", "mode", false); bind("dg-k", "k"); bind("dg-edge", "edge");
-  $("dg-reload").onclick = load;
-  symEl()?.addEventListener("change", () => { if (st.started) load(); });
-  addEventListener("wolf:view", e => { if (e.detail === "digits") { if (!st.started) load(); else draw(); } });
-  setInterval(() => { if (visible()) draw(); }, 5000); // keeps the live/stale badge honest
-  if (visible()) load();
+  const segBind = (id, key, num) => { $(id).onclick = e => { const b = e.target.closest("button"); if (!b) return; cfg[key] = num ? +b.dataset.v : b.dataset.v; save(); $(id).querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); if (key === "kind") tape.recolor(); stats(); }; };
+  segBind("dg-win", "win", true); segBind("dg-kind", "kind", false);
+  $("dg-bar").onclick = e => { const b = e.target.closest("button"); if (!b) return; cfg.barrier = +b.dataset.b; save(); $("dg-bar").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); stats(); };
+  $("dg-orbs").onclick = e => { const o = e.target.closest(".orb"); if (o) { cfg.digit = +o.dataset.d; save(); stats(); } };
+  $("dg-vp").onclick = e => { const o = e.target.closest(".vb"); if (o) { cfg.digit = +o.dataset.d; save(); stats(); } };
+  const num = (id, key) => { $(id).onchange = () => { cfg[key] = +$(id).value; save(); stats(); }; }; num("dg-k", "k"); num("dg-edge", "edge");
+  $("dg-mode").onchange = () => { cfg.mode = $("dg-mode").value; save(); stats(); };
+  symEl().addEventListener("change", () => { markChip(); if (st.started) load(); });
+  addEventListener("wolf:page", e => { if (e.detail === "digits") { markChip(); if (!st.started) load(); else { paintHero(true); stats(); } } });
+  setInterval(() => { if (visible() && st.started) paintHero(false); }, 3000);
+  if (feed.symbols.length) buildStrip();
+  if (document.body.dataset.page === "digits") load();
 }

@@ -1,6 +1,8 @@
 import { createChart } from "lightweight-charts";
 import "./app.css";
+import { feed, setSymbols, onTick } from "./feed.js";
 import "./digits.js";
+import "./dash.js";
 import "./desk.js";
 import "./dbot.js";
 import "./layout.js";
@@ -44,7 +46,10 @@ function bands(c, p = 20, k = 2) { const cl = c.map(x => x.close), mid = [], up 
   return { mid, up, lo }; }
 const rl = rs.addLineSeries({ color: "#e0e0e0", priceLineVisible: false });
 [70, 50, 30].forEach(p => rl.createPriceLine({ price: p, color: "#556", lineStyle: 2, lineWidth: 1 }));
-let busy = false, first = true, liveC = null, liveUnsub = null;
+let busy = false, first = true, liveC = null, liveUnsub = null, lastLen = 0, needFit = true;
+// The chart page is hidden until opened, so a range set while hidden is lost: re-apply "last ~150 candles" when it is first shown.
+const fitRecent = () => { if (lastLen && document.body.dataset.page === "chart") { main.timeScale().setVisibleLogicalRange({ from: lastLen - 150, to: lastLen + 5 }); needFit = false; } else needFit = true; };
+addEventListener("wolf:page", e => { if (e.detail === "chart" && needFit) requestAnimationFrame(() => requestAnimationFrame(fitRecent)); });
 const sync = (a, b) => a.timeScale().subscribeVisibleLogicalRangeChange(r => {
   if (busy || !r) return; busy = true; b.timeScale().setVisibleLogicalRange(r); busy = false; });
 sync(main, rs); sync(rs, main); sync(main, mc); sync(mc, main);
@@ -63,9 +68,7 @@ const vis = () => { [l10, l20].forEach(s => s.applyOptions({ visible: $("tE").ch
   [iT, iK, iA, iB].forEach(s => s.applyOptions({ visible: $("tI").checked })); [stK, stD].forEach(s => s.applyOptions({ visible: $("tS").checked })); sv("tgl", IDS.map(id => $(id).checked)); };
 IDS.forEach(id => $(id).onchange = vis); vis();
 $("tI").addEventListener("change", () => run()); // Ichimoku projects 26 candles ahead, so it is only loaded while switched on
-document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
-  document.querySelectorAll(".tab").forEach(t => t.hidden = t.dataset.t !== b.dataset.t); });
+// page and sub-tab navigation lives in layout.js
 // ---- timezone ----
 $("tz").value = ls("tz", "Africa/Nairobi");
 function applyTZ() {
@@ -172,20 +175,9 @@ $("lg").onclick = () => doAuth(false); $("su").onclick = () => doAuth(true);
 $("lo").onclick = () => { logout(); who(); };
 who(); setInterval(() => user() && push(), 60000);
 
-// ---- market watch (live prices, several indices) ----
-const WATCH = ALL;
-const px = {}, p0 = {}; let wUnsub = [];
-function drawWatch() {
-  $("mw").innerHTML = WATCH.map(([s, n]) => { const p = px[s], d = p ? (p - p0[s]) / p0[s] * 100 : 0;
-    return `<div class="row" data-s="${s}" style="cursor:pointer"><span>${n}</span><span class="${d >= 0 ? "y" : "n"}">${p ? p.toFixed(2) : "…"} ${d >= 0 ? "▲" : "▼"}${Math.abs(d).toFixed(2)}%</span></div>`; }).join("");
-}
-function watch() {
-  wUnsub = WATCH.map(([s]) => subscribe({ ticks: s, subscribe: 1 }, m => { if (m.msg_type !== "tick") return;
-    diag.tick = Date.now(); const t = m.tick, k = t.symbol || t.underlying_symbol || s; px[k] = +t.quote; if (!(k in p0)) p0[k] = +t.quote; drawWatch(); }));
-}
-function restartWatch() { wUnsub.forEach(f => f()); wUnsub = []; watch(); }
-$("mw").onclick = e => { const r = e.target.closest("[data-s]"); if (r) { $("sym").value = r.dataset.s; $("sym").onchange(); } };
-drawWatch(); try { watch(); } catch (e) { $("st").textContent = "Market watch error: " + e.message; }
+// ---- live prices: one shared feed (feed.js) serves the dashboard, market picker and digits ----
+const px = new Proxy({}, { get: (_, k) => feed.data[k]?.price ?? undefined });
+setSymbols(ALL); onTick(() => { diag.tick = Date.now(); });
 
 // ---- internet awareness + installable app ----
 addEventListener("online", () => run());
@@ -227,7 +219,7 @@ async function run() {
       .map(([a, b]) => `<div class="row"><span>${a}</span><span>${b}</span></div>`).join("")
       + `<p class="m">${S === "V3" ? "" : "1M history is only ~3.5 days, so expect very few trades. Journal/alerts are V3-only for now. "}Under ~100 trades proves nothing. Chart times: ${$("tz").value}.</p>`;
     $("pay").onchange = () => { sv("pay", +$("pay").value || 0.88); run(); };
-    if (first) { first = false; main.timeScale().setVisibleLogicalRange({ from: c.length - 150, to: c.length + 5 }); }
+    lastLen = c.length; if (first) { first = false; fitRecent(); }
     cloud(); $("st").textContent = "updated " + new Date().toLocaleTimeString();
   } catch (e) { $("st").textContent = "Error: " + e.message + " – retrying…"; setTimeout(run, 8000); } finally { runBusy = false; }
 }
@@ -371,7 +363,7 @@ async function loadSymbols() {
   try { const list = (await request({ active_symbols: "brief" }, 8000)).active_symbols;
     const syn = list.filter(x => x.market === "synthetic_index" && x.symbol).map(x => [x.symbol, x.display_name || x.symbol]);
     if (syn.length > 5) { ALL.length = 0; ALL.push(...syn); const cur = $("sym").value;
-      $("sym").innerHTML = ALL.map(([s, n]) => `<option value="${s}">${n}</option>`).join(""); $("sym").value = ALL.some(a => a[0] === cur) ? cur : ALL[0][0]; restartWatch(); drawWatch(); }
+      $("sym").innerHTML = ALL.map(([s, n]) => `<option value="${s}">${n}</option>`).join(""); $("sym").value = ALL.some(a => a[0] === cur) ? cur : ALL[0][0]; setSymbols(ALL); }
   } catch (_) {}
 }
 loadSymbols();

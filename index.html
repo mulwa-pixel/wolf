@@ -1,88 +1,87 @@
-<!DOCTYPE html><html lang="en" data-theme="mt5"><head><meta charset="utf-8">
+<!DOCTYPE html><html lang="en" data-theme="wolf"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <script>
-/* early error catcher: shows any startup crash in the status text instead of leaving the page on "idle" */
-function showErr(m){var s=document.getElementById("st");if(s){s.textContent="JS error: "+m;s.style.color="#F04452";}}
+function showErr(m){var s=document.getElementById("st");if(s){s.textContent="JS error: "+m;s.style.color="#FF5C7A";}}
 addEventListener("error",function(e){showErr(e.message+" ("+String(e.filename||"").split("/").pop()+":"+e.lineno+")");});
 addEventListener("unhandledrejection",function(e){showErr(String(e.reason&&e.reason.message||e.reason));});
 </script>
-<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg"><meta name="theme-color" content="#0D1117"><title>Deriv Workstation</title>
-</head><body data-view="chart">
-<header id="bar">
- <div class="hrow">
-  <span class="brand">◆ WOLF</span>
-  <select id="sym"><option value="1HZ75V">Vol 75 (1s)</option><option value="1HZ10V">Vol 10 (1s)</option><option value="1HZ25V">Vol 25 (1s)</option><option value="1HZ50V">Vol 50 (1s)</option><option value="1HZ100V">Vol 100 (1s)</option><option value="R_75">Vol 75</option><option value="R_100">Vol 100</option></select>
-  <select id="tf" aria-label="Timeframe"><option value="60">M1</option><option value="300" selected>M5</option><option value="900">M15</option><option value="3600">H1</option></select>
-  <nav id="views" aria-label="Workspace"><button data-v="chart" class="on">📈 Chart</button><button data-v="digits">🔢 Digits</button></nav>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg"><meta name="theme-color" content="#070B14"><title>WOLF · Deriv market analyst</title>
+</head><body data-page="home">
+<div id="shell">
+<aside id="nav">
+ <div class="logo"><span class="mark">◆</span><div><b>WOLF</b><small>Deriv analyst</small></div></div>
+ <nav id="menu" aria-label="Pages"><button data-p="home" class="nv"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg></span><span class="nl">Home</span></button><button data-p="digits" class="nv"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3L8 21M16 3l-2 18"/></svg></span><span class="nl">Digits</span></button><button data-p="chart" class="nv"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v16M6 8h-2v6h2M12 2v18M12 6h-2v8h2M18 7v13M18 10h-2v6h2"/></svg></span><span class="nl">Chart</span></button><button data-p="signals" class="nv"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span><span class="nl">Signals</span></button><button data-p="trade" class="nv"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l-4 4 4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg></span><span class="nl">Trade</span></button><button data-p="tools" class="nv"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></span><span class="nl">Tools</span></button></nav>
+ <div id="navfoot"><div class="conn"><i class="ldot"></i><span id="connt">connecting</span></div>
+  <div id="sb" class="sbl"><span id="sb1"></span><span id="sbd"></span><span id="sbs"></span><span id="sbc"></span><span id="sb2"></span><span id="clk"></span></div></div>
+</aside>
+<div id="col">
+ <header id="top">
+  <button id="picker" aria-haspopup="listbox" aria-expanded="false"><span class="pk-n" id="pk-n">Market</span><b class="pk-p" id="pk-p">…</b><em class="pk-c" id="pk-c"></em><span class="car">▾</span></button>
+  <div id="pickpop" hidden><input id="pickq" placeholder="Search markets…" aria-label="Search markets"><div id="picklist" role="listbox"></div></div>
+  <select id="sym" hidden aria-hidden="true" tabindex="-1"><option value="1HZ75V">Vol 75 (1s)</option><option value="1HZ10V">Vol 10 (1s)</option><option value="1HZ25V">Vol 25 (1s)</option><option value="1HZ50V">Vol 50 (1s)</option><option value="1HZ100V">Vol 100 (1s)</option><option value="R_75">Vol 75</option><option value="R_100">Vol 100</option></select>
   <span id="st">idle</span>
-  <button id="optb" aria-expanded="false" aria-controls="opts" aria-label="Options"><span>⚙</span><span class="lbl"> Options</span></button>
-  <button id="go" class="pri" title="Refresh" aria-label="Refresh"><span>↻</span><span class="lbl"> Refresh</span></button>
- </div>
- <div id="opts" hidden>
-  <label class="fld">Strategy<select id="strat"><option value="V3">V3 Trend Continuation (5M)</option><option value="S1">S1 EMA + RSI + MACD (3 min)</option><option value="S2A">S2A Donchian (1 min)</option><option value="S2B">S2B Donchian (2 min)</option></select></label>
-  <label class="fld">Time zone<select id="tz"><option>UTC</option><option>Africa/Nairobi</option><option>Europe/London</option><option>America/New_York</option><option>Asia/Tokyo</option></select></label>
-  <label class="fld">Theme<select id="theme"><option value="wolf">WOLF</option><option value="mt5">MT5 Dark</option><option value="dark">Navy</option><option value="light">Light</option><option value="terminal">Terminal</option></select></label>
-  <label class="fld">Chart type<select id="ct"><option value="c">Candles</option><option value="l">Line</option><option value="a">Area</option></select></label>
-  <label class="fld">Charts<select id="lay"><option value="1">1 chart</option><option value="2">2 charts</option><option value="4">4 charts</option></select></label>
-  <div class="tgs"><label class="tg"><input type="checkbox" id="tE" checked>EMA 10/20</label><label class="tg"><input type="checkbox" id="tD">Donchian 20</label><label class="tg"><input type="checkbox" id="tB">Bollinger</label><label class="tg"><input type="checkbox" id="tM" checked>MACD</label><label class="tg"><input type="checkbox" id="tI">Ichimoku</label><label class="tg"><input type="checkbox" id="tS">Stoch</label></div>
-  <div class="btns"><button id="sr" aria-pressed="false" title="When on, tapping the chart drops a support/resistance line">✏️ Draw S/R: off</button><button id="clr">Clear S/R</button><button id="shot">Screenshot</button><button id="fs">Fullscreen</button></div>
- </div>
-</header>
-<div id="app">
- <aside id="left"><div class="card" id="mwcard"><h3>Market watch</h3><input id="mwq" placeholder="Search market…" aria-label="Search markets"><div id="mw" class="m">connecting…</div></div></aside>
- <main id="center">
-  <div id="charts"><div id="multi"></div>
-   <div class="card cmain"><div id="main"></div></div>
-   <div class="card crsi"><div id="rsi"></div></div>
-   <div class="card cmacd" id="macdc"><div id="macd"></div></div></div>
-  <div id="digitsView" hidden></div>
- </main>
- <aside id="side">
-  <nav id="tabs" aria-label="Tools"><button class="on" data-t="a">Signals</button><button data-t="t">Trade</button><button data-t="h">History</button><button data-t="r">Robots</button><button data-t="d">Hound</button><button data-t="e">Lab</button><button data-t="b">Cloud</button><button data-t="x">Deriv Bot</button><button data-t="c">Tools</button></nav>
-  <div id="panel">
-   <section class="tab" data-t="a"><div id="mwslot"></div><div class="card"><h3>Market state (15M trend, 5M volatility)</h3><div id="msx" class="m">…</div></div>
+  <button id="go" class="ghost" title="Refresh chart data" aria-label="Refresh"><span class="ic">↻</span><span class="lbl">Refresh</span></button>
+ </header>
+ <main id="pages">
+  <section class="page" id="p-home" data-p="home"></section>
+  <section class="page" id="digitsView" data-p="digits" hidden></section>
+  <section class="page pg-chart" data-p="chart" hidden>
+   <div class="ctools">
+    <div class="seg" id="tfseg" role="group" aria-label="Timeframe"><button data-v="60">M1</button><button data-v="300">M5</button><button data-v="900">M15</button><button data-v="3600">H1</button></div>
+    <div class="seg" id="ctseg" role="group" aria-label="Chart type"><button data-v="c">Candles</button><button data-v="l">Line</button><button data-v="a">Area</button></div>
+    <div class="chips" id="inds"><label class="tg"><input type="checkbox" id="tE" checked>EMA</label><label class="tg"><input type="checkbox" id="tD">Donchian</label><label class="tg"><input type="checkbox" id="tB">Bollinger</label><label class="tg"><input type="checkbox" id="tM" checked>MACD</label><label class="tg"><input type="checkbox" id="tI">Ichimoku</label><label class="tg"><input type="checkbox" id="tS">Stoch</label></div>
+    <button id="optb" class="ghost" aria-expanded="false" aria-controls="opts">⚙ More</button>
+   </div>
+   <div id="opts" hidden>
+    <label class="fld">Strategy<select id="strat"><option value="V3">V3 Trend Continuation (5M)</option><option value="S1">S1 EMA + RSI + MACD (3 min)</option><option value="S2A">S2A Donchian (1 min)</option><option value="S2B">S2B Donchian (2 min)</option></select></label><label class="fld">Time zone<select id="tz"><option>UTC</option><option>Africa/Nairobi</option><option>Europe/London</option><option>America/New_York</option><option>Asia/Tokyo</option></select></label><label class="fld">Theme<select id="theme"><option value="wolf">WOLF</option><option value="mt5">MT5 Dark</option><option value="dark">Navy</option><option value="light">Light</option><option value="terminal">Terminal</option></select></label>
+    <label class="fld">Charts<select id="lay"><option value="1">1 chart</option><option value="2">2 charts</option><option value="4">4 charts</option></select></label>
+    <div class="btns"><button id="sr" aria-pressed="false" title="When on, tapping the chart drops a support/resistance line">✏️ Draw S/R: off</button><button id="clr">Clear S/R</button><button id="shot">Screenshot</button><button id="fs">Fullscreen</button></div>
+   </div>
+   <select id="tf" hidden><option value="60">M1</option><option value="300" selected>M5</option><option value="900">M15</option><option value="3600">H1</option></select>
+   <select id="ct" hidden><option value="c">Candles</option><option value="l">Line</option><option value="a">Area</option></select>
+   <div id="charts"><div id="multi"></div>
+    <div class="card cmain"><div id="main"></div></div>
+    <div class="card crsi"><div id="rsi"></div></div>
+    <div class="card cmacd" id="macdc"><div id="macd"></div></div></div>
+  </section>
+  <section class="page" data-p="signals" hidden><div class="pgh"><h1>Signals</h1><p>Market state, rule checklist and back-test for the selected market.</p></div><div class="cols"><div class="card"><h3>Market state (15M trend, 5M volatility)</h3><div id="msx" class="m">…</div></div>
 <div class="card"><h3>Checklist (latest closed candle)</h3><div id="chk" class="m">Loading…</div></div>
-<div class="card"><h3>Backtest</h3><div id="stats"></div></div></section>
-   <section class="tab" data-t="t" hidden>
-    <div class="card oct"><h3>One-click trade (demo)</h3>
-     <div class="octb"><button class="sell" id="ocf"><small>FALL</small><b class="op">-</b></button><div class="octm"><label>Stake<input class="oks" type="number" value="1" min="1" step="1"></label><label>Expiry<select class="oke"><option value="1">1 min</option><option value="3">3 min</option><option value="5">5 min</option><option value="10" selected>10 min</option></select></label></div><button class="buy" id="ocr"><small>RISE</small><b class="op">-</b></button></div>
-     <p class="octs m"></p></div>
-    <details class="card" open><summary>Demo bot settings (demo only, runs on your Supabase function)</summary>
+<div class="card"><h3>Backtest</h3><div id="stats"></div></div></div></section>
+  <section class="page" data-p="trade" hidden><div class="pgh"><h1>Trade</h1><p>Demo trading only: one-click orders, positions, history and robots.</p></div>
+   <div class="subtabs" data-for="trade"><button class="on" data-t="t">Order</button><button data-t="h">History</button><button data-t="r">Robots</button></div>
+   <section class="tab" data-t="t"><div class="cols"><div class="card oct"><h3>One-click trade (demo)</h3>
+     <div class="octb"><button class="sell" id="ocf"><small>FALL</small><b class="op">-</b></button><div class="octm"><label>Stake<input class="oks" type="number" value="1" min="1" step="1"></label><label>Expiry<select class="oke"><option value="1">1 min</option><option value="3">3 min</option><option value="5">5 min</option><option value="10" selected>10 min</option></select></label></div><button class="buy" id="ocr"><small>RISE</small><b class="op">-</b></button></div><p class="octs m"></p></div>
+     <details class="card" open><summary>Demo bot settings (demo only, runs on your Supabase function)</summary>
 <p class="m">Your Deriv token is a Supabase secret, never stored in this browser. Log in as the owner first.</p>
 <div class="row"><span>Stake / currency</span><span><input id="bs" value="1" style="width:50px"> <input id="bc" value="USD" style="width:55px"></span></div>
 <div class="row"><span>Expiry</span><span><input id="bd" value="10" style="width:50px"> <select id="bu"><option value="m">min</option><option value="s">sec</option></select></span></div>
 <div class="row"><span>Rise contract type</span><select id="bm"><option value="CALL">CALL = Rise, PUT = Fall (confirmed on Deriv)</option></select></div>
 <div class="row"><span>Auto-trade V3 signals</span><input id="bauto" type="checkbox"></div>
 <button id="bacc">Show accounts</button> <button id="bping">Check connection</button> <button id="brise">Test Rise</button> <button id="bfall">Test Fall</button>
-<div id="bpos" class="m"></div><p id="bmsg" class="m" style="word-break:break-all"></p></details>
-
-    <div id="trtable"></div></section>
-   <section class="tab" data-t="h" hidden></section>
-   <section class="tab" data-t="r" hidden></section>
-   <section class="tab" data-t="d" hidden><div class="card"><h3>Hound: hunts every volatility index</h3>
+<div id="bpos" class="m"></div><p id="bmsg" class="m" style="word-break:break-all"></p></details></div><div id="trtable"></div></section>
+   <section class="tab" data-t="h" hidden></section><section class="tab" data-t="r" hidden></section></section>
+  <section class="page" data-p="tools" hidden><div class="pgh"><h1>Tools</h1><p>Scanner, research lab, cloud inbox, Deriv Bot and settings.</p></div>
+   <div class="subtabs" data-for="tools"><button class="on" data-t="d">Hound</button><button data-t="e">Lab</button><button data-t="b">Cloud</button><button data-t="x">Deriv Bot</button><button data-t="c">Settings</button></div>
+   <section class="tab" data-t="d"><div class="cols"><div class="card"><h3>Hound: hunts every volatility index</h3>
 <p class="m">Sweeps all indices against the strategy you choose, then repeats every minute while this page stays open. A bell row means a full signal: sound, popup and Telegram (if set up in Tools).</p>
 <select id="hs"><option value="ALL">Any strategy</option><option value="V3">V3</option><option value="S1">S1</option><option value="S2A">S2A</option><option value="S2B">S2B</option></select> <button id="hgo" class="pri">Start hunting</button>
-<p id="hst" class="m">Resting</p><div id="hr"></div></div></section>
-
-   <section class="tab" data-t="e" hidden><div class="card"><h3>Per-market stats (cloud signals)</h3><div id="ms2" class="m">Loading…</div></div>
+<p id="hst" class="m">Resting</p><div id="hr"></div></div></div></section><section class="tab" data-t="e" hidden><div class="cols"><div class="card"><h3>Per-market stats (cloud signals)</h3><div id="ms2" class="m">Loading…</div></div>
 <div class="card"><h3>Weekly review by reason tag</h3><div id="rv" class="m"></div><p class="m">Tag signals in the Inbox (Cloud tab), then read this on Sundays. Only "Entered late" and "Broke a rule" point to fixes in how you trade.</p></div>
 <div class="card"><h3>Deep backtest (current market)</h3><p class="m">Downloads weeks of history, then tests the rules week by week. 1-minute strategies download a lot, so allow up to a minute.</p>
 <select id="dst"><option value="V3">V3</option><option value="S1">S1</option><option value="S2A">S2A</option><option value="S2B">S2B</option></select>
 <select id="dd"><option value="7">7 days</option><option value="14">14 days</option><option value="30" selected>30 days</option><option value="60">60 days</option></select>
-<button id="dgo" class="pri">Run</button><div id="dr" class="m"></div></div></section>
-
-   <section class="tab" data-t="b" hidden><div class="card"><h3>Inbox <span id="ib" class="y"></span></h3><div id="cj" class="m">Loading…</div>
+<button id="dgo" class="pri">Run</button><div id="dr" class="m"></div></div></div></section>
+   <section class="tab" data-t="b" hidden><div class="cols"><div class="card"><h3>Inbox <span id="ib" class="y"></span></h3><div id="cj" class="m">Loading…</div>
 <p><button id="pz">Pause cloud alerts</button> <span id="pzs" class="m"></span></p><button id="mark">Mark all read</button> <button id="pop">Enable popups</button></div>
-<div class="card"><h3>Performance (paper, selected strategy)</h3><div id="pf" class="m">Loading…</div></div></section>
-
-   <section class="tab" data-t="x" hidden></section>
-   <section class="tab" data-t="c" hidden><div class="card"><details open><summary>Diagnostics</summary><div id="dg" class="m"></div></details>
+<div class="card"><h3>Performance (paper, selected strategy)</h3><div id="pf" class="m">Loading…</div></div></div></section><section class="tab" data-t="x" hidden></section>
+   <section class="tab" data-t="c" hidden><div class="cols"><div class="card"><details open><summary>Diagnostics</summary><div id="dg" class="m"></div></details>
 <details><summary>Settings (V3 rules)</summary><div id="sf"></div><button id="ap">Apply</button> <button id="rst">Reset</button></details>
 <details><summary>Telegram alerts</summary><p class="m">Sent by your Supabase function; no token is stored in this browser. Log in as the owner first.</p><button id="tgt">Send test</button></details>
 <details><summary>Account (sync devices)</summary><div class="row"><span>Email</span><input id="em" style="width:170px"></div><div class="row"><span>Password</span><input id="pw" type="password" style="width:170px"></div><button id="lg">Log in</button> <button id="su">Sign up</button> <button id="lo">Log out</button><p id="acs" class="m"></p></details>
-<details open><summary>Journal (V3, this browser)</summary><div id="jr"></div><button id="csv">Download CSV</button></details></div></section>
-  </div>
- </aside>
-</div>
-<footer id="sb"><span id="sb1"></span><span id="sbd"></span><span id="sbs"></span><span id="sbc"></span><span id="sb2"></span><span id="clk"></span></footer>
+<details open><summary>Journal (V3, this browser)</summary><div id="jr"></div><button id="csv">Download CSV</button></details></div></div></section></section>
+ </main>
+</div></div>
+<nav id="bnav" aria-label="Pages"><button data-p="home" class="nv"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg></span><span class="nl">Home</span></button><button data-p="digits" class="nv"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3L8 21M16 3l-2 18"/></svg></span><span class="nl">Digits</span></button><button data-p="chart" class="nv"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v16M6 8h-2v6h2M12 2v18M12 6h-2v8h2M18 7v13M18 10h-2v6h2"/></svg></span><span class="nl">Chart</span></button><button data-p="signals" class="nv"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span><span class="nl">Signals</span></button><button data-p="trade" class="nv"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l-4 4 4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg></span><span class="nl">Trade</span></button><button data-p="tools" class="nv"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></span><span class="nl">Tools</span></button></nav>
 <script type="module" src="/src/main.js"></script></body></html>
