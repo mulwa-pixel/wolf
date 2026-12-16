@@ -56,11 +56,29 @@ Deno.serve(async (req) => {
     if (b.mode === "ping") return J({ ok: true, note: "Demo socket opened" });
     if (b.mode === "status") { const o = (await ask(ws, { proposal_open_contract: 1, contract_id: b.contract_id }, "proposal_open_contract")).proposal_open_contract || {};
       return J({ sold: !!o.is_sold, profit: o.profit, status: o.status }); }
-    const stake = Math.min(+b.stake || 1, +(E.get("MAX_STAKE") || 5)), type = b.type === "PUT" ? "PUT" : "CALL";
-    const secs = Math.round((+b.minutes || 10) * 60), unit = secs % 60 === 0 ? "m" : "s", dur = unit === "m" ? secs / 60 : secs; // whole minutes, or seconds (e.g. 0.35 min = 21 s)
-    const p = await ask(ws, { proposal: 1, amount: stake, basis: "stake", contract_type: type, currency: b.currency || "USD", duration: dur, duration_unit: unit, underlying_symbol: b.symbol }, "proposal");
+    const allowed = ["CALL", "PUT", "DIGITOVER", "DIGITUNDER", "DIGITEVEN", "DIGITODD"];
+    const type = String(b.type || "CALL").toUpperCase();
+    if (!allowed.includes(type)) throw new Error("Unsupported contract type");
+    const rawStake = Number(b.stake);
+    if (!Number.isFinite(rawStake) || rawStake <= 0) throw new Error("Stake must be a positive number");
+    const cap = +(E.get("MAX_STAKE") || 5);
+    if (rawStake > cap) throw new Error(`Stake exceeds the server limit of ${cap}`);
+    const stake = rawStake;
+    const symbol = String(b.symbol || "");
+    if (!/^(1HZ(10|25|50|75|100)V|R_(10|25|50|75|100))$/.test(symbol)) throw new Error("Unsupported market symbol");
+    const duration = Number(b.minutes ?? b.duration ?? 1);
+    if (!Number.isInteger(duration) || duration < 1 || duration > 1440) throw new Error("Duration must be a whole number from 1 to 1440");
+    const unit = String(b.unit || "m");
+    const digit = type.startsWith("DIGIT");
+    if (digit && unit !== "t") throw new Error("Digit contracts require tick duration");
+    if (!digit && unit !== "m") throw new Error("Rise/Fall contracts require minute duration");
+    const barrier = Number(b.barrier ?? 4);
+    if (["DIGITOVER", "DIGITUNDER"].includes(type) && (!Number.isInteger(barrier) || barrier < 0 || barrier > 9)) throw new Error("Digit barrier must be between 0 and 9");
+    const proposalReq: any = { proposal: 1, amount: stake, basis: "stake", contract_type: type, currency: b.currency || "USD", duration, duration_unit: unit, underlying_symbol: symbol };
+    if (["DIGITOVER", "DIGITUNDER"].includes(type)) proposalReq.barrier = barrier;
+    const p = await ask(ws, proposalReq, "proposal");
     const buy = await ask(ws, { buy: p.proposal.id, price: p.proposal.ask_price }, "buy");
-    await db("demo_trades", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ symbol: b.symbol, type, stake, contract_id: String(buy.buy.contract_id) }) });
+    await db("demo_trades", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ symbol, type, stake, contract_id: String(buy.buy.contract_id) }) });
     return J({ ok: true, contract_id: buy.buy.contract_id, type, stake });
   } catch (e) { return J({ error: String((e as Error).message || e) }, 500); } finally { try { ws?.close(); } catch (_) {} }
 });

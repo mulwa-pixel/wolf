@@ -1,0 +1,69 @@
+WOLF DBOT STRATEGY LAB — INSTALL / DEPLOY
+
+WHAT IS INCLUDED
+- Native Blockly drag-and-drop strategy builder inside WOLF.
+- Strategy blocks for EMA, RSI and last-digit conditions.
+- Rise, Fall, Digit Over, Digit Under, Even and Odd contract actions.
+- Built-in starter templates.
+- Save/load in browser storage and JSON import/export.
+- Historical backtest against the most recent ticks already loaded by WOLF.
+- Paper simulation with pending positions and tick/time expiry.
+- Deriv DEMO execution through the existing Supabase trade Edge Function.
+- Demo account check, stop control, cooldown, session trade cap and execution journal.
+- Server-side contract, market, duration, stake and digit-barrier validation.
+
+INSTALL
+1. Extract this ZIP.
+2. Copy the contents of wolf-main into your existing WOLF repository, replacing the files.
+3. In the project folder:
+      npm install
+      npm run dev
+4. Open:
+      http://localhost:5173/#dbot
+
+DEPLOY THE UPDATED DEMO EXECUTOR
+The browser UI calls the Supabase Edge Function named "trade". The ZIP updates
+its source, but the hosted function is not changed until you deploy it.
+From the project folder, with Supabase CLI logged in and the project linked:
+      supabase functions deploy trade
+
+REQUIRED EXISTING SUPABASE SECRETS
+- DERIV_PAT
+- DERIV_APP_ID
+- DERIV_DEMO_ACCOUNT_ID (must be a DEMO account)
+- MAX_STAKE (recommended: 5)
+- MAX_TRADES (recommended: 5)
+
+The existing trade function restricts execution to the configured app owner.
+Log in through WOLF > Tools > Settings > Account before using DEMO execution.
+Use DBot > Check demo account to confirm the configured account is available.
+
+HOW TO USE
+1. Open DBot.
+2. Create or load a template.
+3. Connect one WOLF Strategy root to one or more IF condition blocks, with a BUY
+   action connected to THEN.
+4. Select the market in the strategy block and set stake there.
+5. Press Validate.
+6. Use Backtest last ticks to inspect the recent sample.
+7. Choose Paper simulation first and press Run bot.
+8. To place DEMO orders, select Deriv demo account, confirm the account check,
+   then press Run bot and confirm the prompt.
+9. Press Stop to halt new orders.
+
+CONTRACT NOTES
+- Rise/Fall actions require minute duration.
+- Digit Over/Under/Even/Odd actions require tick duration.
+- Digit Over/Under barrier must be from 0 to 9.
+- The server rejects unsupported markets, invalid durations and stakes above
+  MAX_STAKE. The server also applies its daily trade limit.
+
+IMPORTANT LIMITATIONS
+- Real-money execution is deliberately not enabled.
+- Paper/backtest results are historical simulations, not a prediction or a
+  profitability guarantee. The backtest uses the recent ticks available in
+  WOLF's feed buffer; it is not a multi-year historical test.
+- The demo Edge Function remains owner-only, consistent with the existing WOLF
+  project security model.
+- Official Deriv DBot XML projects are not guaranteed to import. WOLF JSON
+  export/import is the supported strategy format.

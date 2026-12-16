@@ -1,0 +1,9 @@
+DBOT COMPLETE BUILD UPDATE
+- Replaced editor-only prototype with an operational Strategy Lab runtime.
+- Added paper simulation, historical tick backtest and execution journal.
+- Added Deriv demo account validation and automated demo order placement using
+  the existing Supabase Edge Function.
+- Added contract support for CALL, PUT, DIGITOVER, DIGITUNDER, DIGITEVEN,
+  DIGITODD, including server-side validation.
+- Added cooldown and session trade caps, and retained server-side daily limits.
+- Real-money execution remains disabled.
