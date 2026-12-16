@@ -1,3 +1,11 @@
+# WOLF – v3 additions
+* **Market scanner** (Home + Digits): all markets ranked live by their most unusual digit, mini digit-mix bars, current streak, Over/Even share. Flags only at |z| ≥ 3.6 because 150 digits are tested at once; click a row to open that market. Markets are back-filled with 240 ticks at start-up so it is populated immediately.
+* **Alerts** (Digits): streak (over/under or even/odd), same digit repeating, or a digit's share crossing a level; any market or one market; toast + beep + vibration + optional browser notification. Edge-triggered with a cooldown.
+* **Favourites**: star a market in the picker; starred markets sort first in the picker, Home grid, Digits strip and scanner.
+* **Export**: Digits → ⬇ CSV (epoch, price, last digit for the current sample) and Copy summary.
+* **Keyboard**: 1–6 pages, `/` search markets, `[` `]` previous/next market, `?` help.
+* **Install app** button (when the browser offers PWA install).
+
 # WOLF – v2 redesign notes
 
 ## What changed in this pass (the UI is now an app, not stacked cards)

@@ -3,7 +3,10 @@
 // Everything shown DESCRIBES past ticks; none of it predicts the next tick.
 import { request } from "./deriv.js";
 import { callFn } from "./cloud.js";
-import { feed, onTick, get, fmt, rate, changePct } from "./feed.js";
+import { feed, onTick, get, fmt, rate, changePct, sortedSymbols } from "./feed.js";
+import { mountScanner } from "./scanner.js";
+import { mountAlerts } from "./alerts.js";
+import { toast } from "./toast.js";
 import { digitsFromPrices, analyseDigits, verdict, rolling, runStats, expectedRunHist, testRule, proportionTest } from "./digit-engine.js";
 import { lineChart, equityChart, runChart, fmtP, pc } from "./digit-charts.js";
 import { el, esc, flash, tween, spark, sparkSvg, Tape } from "./live-ui.js";
@@ -23,7 +26,7 @@ function init(root) {
   const segHtml = (id, opts, v) => `<div class="seg" id="${id}">${opts.map(([val, l]) => `<button data-v="${val}" class="${String(val) === String(v) ? "on" : ""}">${l}</button>`).join("")}</div>`;
   root.innerHTML = `
   <div class="pgh dgh"><div><h1>Digits analysis</h1><p>Live last-digit statistics for the selected market. Updates on every tick.</p></div>
-    <div class="dglive"><span class="live" id="dg-state"><i class="ldot"></i><span>CONNECTING</span></span><span class="m small" id="dg-rate"></span></div></div>
+    <div class="dglive"><span class="live" id="dg-state"><i class="ldot"></i><span>CONNECTING</span></span><span class="m small" id="dg-rate"></span><button class="ghost sm" id="dg-csv" title="Download the analysed ticks">⬇ CSV</button><button class="ghost sm" id="dg-copy" title="Copy a text summary">Copy summary</button></div></div>
   <div class="mstrip" id="dg-mk" role="listbox" aria-label="Markets"></div>
   <div class="dg-hero">
    <section class="card tickcard"><div class="ch"><h3 id="dg-name">—</h3><span class="m small" id="dg-meta">loading…</span></div>
@@ -42,6 +45,7 @@ function init(root) {
    <div class="tile"><small>Ticks analysed</small><b id="t-n">–</b><span class="m" id="t-n2"></span></div>
   </div>
   <section class="card" id="dg-why"></section>
+  <section class="card" id="dg-scan"></section>
   <div class="dg-two">
    <section class="card"><div class="ch"><h3>Over / Under</h3><div class="pills" id="dg-bar">${[...Array(9).keys()].map(b => `<button data-b="${b}" class="${b === cfg.barrier ? "on" : ""}">${b}</button>`).join("")}</div></div>
      <div class="meters">
@@ -62,6 +66,7 @@ function init(root) {
    <section class="card"><div class="ch"><h3>Streak lengths</h3><span class="m small" id="dg-runh"></span></div><div id="dg-runs"></div><p class="m small">Left bar = seen · right bar = expected by chance.</p></section>
    <section class="card"><div class="ch"><h3>Ticks since last seen</h3><span class="m small">| = average gap</span></div><div class="gaps" id="dg-gaps">${[...Array(10).keys()].map(d => `<div class="gp"><b>${d}</b><div class="tk"><i></i><u></u></div><span>–</span></div>`).join("")}</div><p class="m small">A digit that is "overdue" is not more likely next: each tick is independent in a fair generator.</p></section>
   </div>
+  <section class="card" id="dg-alerts"></section>
   <section class="card"><div class="ch"><h3>Rule lab</h3><span class="m small">tests an idea on history only</span></div>
     <div class="ctl"><label>Behaviour<select id="dg-mode"><option value="reversion">Reversion: bet against a run</option><option value="momentum">Momentum: bet with a run</option></select></label>
      <label>Run length K<input id="dg-k" type="number" min="1" max="20" value="${cfg.k}"></label><label>Payout margin %<input id="dg-edge" type="number" min="0" max="30" step="0.5" value="${cfg.edge}"></label></div><div id="dg-rule"></div></section>
@@ -108,11 +113,11 @@ function init(root) {
 
   // ---- market strip ----
   const chips = {};
-  function buildStrip() { const box = $("dg-mk"); box.innerHTML = ""; feed.symbols.forEach(([s, n]) => { const b = el("button", "mchip", `<span>${n}</span><b class="bd" data-k="d">–</b><em data-k="p">…</em>`); b.dataset.s = s; box.appendChild(b); chips[s] = b; chipUpd(s, get(s)); }); markChip(); }
+  function buildStrip() { const box = $("dg-mk"); box.innerHTML = ""; sortedSymbols().forEach(([s, n]) => { const b = el("button", "mchip", `<span>${n}</span><b class="bd" data-k="d">–</b><em data-k="p">…</em>`); b.dataset.s = s; box.appendChild(b); chips[s] = b; chipUpd(s, get(s)); }); markChip(); }
   const chipUpd = (s, d) => { const b = chips[s]; if (!b) return; b.querySelector('[data-k="p"]').textContent = fmt(d); b.querySelector('[data-k="d"]').textContent = d.price == null ? "–" : fmt(d).slice(-1); };
   const markChip = () => { for (const [s, b] of Object.entries(chips)) b.classList.toggle("act", s === sym()); chips[sym()]?.scrollIntoView({ inline: "center", block: "nearest" }); };
   $("dg-mk").onclick = e => { const b = e.target.closest(".mchip"); if (b) { symEl().value = b.dataset.s; symEl().dispatchEvent(new Event("change")); } };
-  addEventListener("wolf:markets", buildStrip);
+  addEventListener("wolf:markets", buildStrip); addEventListener("wolf:favs", buildStrip);
 
   // ---- heavy stats: throttled, updates existing nodes in place ----
   let timer = 0; function schedule() { if (timer || !visible()) return; timer = setTimeout(() => { timer = 0; stats(); }, 400); }
@@ -123,7 +128,7 @@ function init(root) {
   function stats() {
     if (!st.ready && !st.prices.length) return; const { digits: all, decimals } = decoded(), n0 = Math.min(cfg.win, all.length), digits = all.slice(-n0), n = digits.length, b = cfg.barrier;
     st.dec = decimals; $("dg-meta").textContent = `${all.length.toLocaleString()} ticks loaded · ${decimals} dp${st.err ? " · " + st.err : ""}`;
-    if (n < 30) return; const a = analyseDigits(digits, { barrier: b, short: 100 }), v = verdict(a), last = a.last;
+    if (n < 30) return; const a = analyseDigits(digits, { barrier: b, short: 100 }), v = verdict(a), last = a.last; st.snap = { a, v, n, b, digits };
     // orbs
     const mx = Math.max(...a.frequencies, .1); orbs.forEach((o, d) => { const s = a.stats[d]; o.querySelector(".fg").setAttribute("stroke-dasharray", `${(C * Math.min(1, s.f / mx)).toFixed(1)} ${C.toFixed(1)}`);
       tween(o.querySelector(".op"), s.f * 100, x => x.toFixed(1) + "%"); const z = o.querySelector(".oz"); z.textContent = (s.z >= 0 ? "+" : "") + s.z.toFixed(1) + "σ"; z.className = "oz" + (s.flag ? " flag" : "");
@@ -185,6 +190,16 @@ function init(root) {
   function drawTrade() { $("dg-pl").innerHTML = `<span>Trades ${trade.n} · session P/L</span><b class="${trade.pl >= 0 ? "y" : "n"}">${trade.pl >= 0 ? "+" : ""}${trade.pl.toFixed(2)}</b>`;
     $("dg-log").innerHTML = trade.rows.slice(0, 10).map(t => row(`#${t.id} ${t.label} $${t.stake}`, t.profit == null ? "open" : (t.profit >= 0 ? "+" : "") + t.profit.toFixed(2), t.profit == null ? "m" : t.profit >= 0 ? "y" : "n")).join(""); }
   $("dg-auto").onclick = () => { if (trade.run) return stopTrade(); Object.assign(trade, { run: true, n: 0, pl: 0 }); $("dg-note").textContent = ""; $("dg-auto").textContent = "Stop demo trading"; };
+
+  // ---- export ----
+  const download = (name, text, type = "text/csv") => { const u = URL.createObjectURL(new Blob([text], { type })), a = document.createElement("a"); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1500); };
+  $("dg-csv").onclick = () => { const { digits } = decoded(); const n = Math.min(cfg.win, digits.length); if (!n) return toast("Nothing loaded yet", "", 2500);
+    const P = st.prices.slice(-n), T = st.times.slice(-n), D = digits.slice(-n); download(`${st.sym}_digits_${n}.csv`, "epoch,price,last_digit\n" + P.map((p, i) => `${T[i]},${p},${D[i]}`).join("\n")); toast(`Exported ${n.toLocaleString()} ticks`, "ok", 2500); };
+  $("dg-copy").onclick = async () => { const x = st.snap; if (!x) return toast("Nothing to copy yet", "", 2500); const { a, v, n, b } = x, o = a.overUnder[b];
+    const txt = [`${$("dg-name").textContent} · last ${n} ticks`, `Verdict: ${v.headline}`, `Chi-square p ${fmtP(a.chiSquare.p)} · lag-1 ${a.lag1.toFixed(3)}`, `Digit shares: ` + a.stats.map(s => `${s.d}:${(s.f * 100).toFixed(1)}%`).join(" "), `Over ${b}: ${pc(o.over.rate)} (theory ${pc(o.over.p, 0)}) · Even ${pc(a.parity.even.rate)}`].join("\n");
+    try { await navigator.clipboard.writeText(txt); toast("Summary copied", "ok", 2500); } catch { toast("Copy blocked by the browser", "", 3000); } };
+  mountScanner($("dg-scan"), { select: s => { symEl().value = s; symEl().dispatchEvent(new Event("change")); window.scrollTo(0, 0); document.getElementById("pages").scrollTo({ top: 0, behavior: "smooth" }); } });
+  mountAlerts($("dg-alerts"));
 
   // ---- wiring ----
   const segBind = (id, key, num) => { $(id).onclick = e => { const b = e.target.closest("button"); if (!b) return; cfg[key] = num ? +b.dataset.v : b.dataset.v; save(); $(id).querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); if (key === "kind") tape.recolor(); stats(); }; };

@@ -1,5 +1,6 @@
 // Home dashboard: live hero for the selected market, digit pulse, and a grid of every market ticking in real time.
-import { feed, onTick, get, fmt, changePct, lastDigit, rate } from "./feed.js";
+import { feed, onTick, get, fmt, changePct, lastDigit, rate, sortedSymbols } from "./feed.js";
+import { mountScanner } from "./scanner.js";
 import { el, flash, spark, sparkSvg, Tape } from "./live-ui.js";
 const root = document.getElementById("p-home"), sym = () => document.getElementById("sym");
 if (root) {
@@ -16,6 +17,7 @@ if (root) {
   </section>
   <section class="card"><div class="ch"><h3>Digit pulse</h3><span class="m small" id="pulse-sub">last 30 ticks</span></div><div id="pulse-tape"></div>
     <div class="mbars" id="pulse-bars"></div></section>
+  <section class="card" id="home-scan"></section>
   <div class="ch gh"><h3>All markets</h3><span class="m small">tap a market to select it</span></div>
   <div class="mgrid" id="mgrid"></div>`;
   const $ = id => root.querySelector("#" + id), grid = $("mgrid");
@@ -23,7 +25,7 @@ if (root) {
   bars.innerHTML = [...Array(10).keys()].map(d => `<div class="mb2"><i style="height:10%"></i><span>${d}</span></div>`).join("");
   const cards = {};
   const buildGrid = () => { grid.innerHTML = ""; Object.keys(cards).forEach(k => delete cards[k]);
-    feed.symbols.forEach(([s, n], i) => { const c = el("div", "mk", `<div class="mk-h"><span>${n}</span><b class="bd" data-k="d">–</b></div><div class="mk-p" data-k="p">…</div>${sparkSvg("m" + i)}<div class="mk-f"><em data-k="c" class="chg">0.00%</em><span class="mk-a"><button data-a="digits">Digits</button><button data-a="chart">Chart</button></span></div>`);
+    sortedSymbols().forEach(([s, n], i) => { const c = el("div", "mk", `<div class="mk-h"><span>${n}</span><b class="bd" data-k="d">–</b></div><div class="mk-p" data-k="p">…</div>${sparkSvg("m" + i)}<div class="mk-f"><em data-k="c" class="chg">0.00%</em><span class="mk-a"><button data-a="digits">Digits</button><button data-a="chart">Chart</button></span></div>`);
       c.dataset.s = s; c.tabIndex = 0; grid.appendChild(c); cards[s] = c; paintCard(s); }); mark(); };
   const paintCard = s => { const c = cards[s]; if (!c) return; const d = get(s), p = changePct(d);
     const pe = c.querySelector('[data-k="p"]'); pe.textContent = fmt(d); const ce = c.querySelector('[data-k="c"]'); ce.textContent = (p >= 0 ? "+" : "") + p.toFixed(2) + "%"; ce.className = "chg " + (p >= 0 ? "up" : "dn");
@@ -48,7 +50,8 @@ if (root) {
     const m = $("h-price"); flash(m, d.dir); if (digs.length) tape.add(digs.at(-1));
   });
   sym().addEventListener("change", () => { paintHero(true); mark(); });
-  addEventListener("wolf:markets", () => { buildGrid(); paintHero(true); });
+  addEventListener("wolf:markets", () => { buildGrid(); paintHero(true); }); addEventListener("wolf:favs", buildGrid);
+  mountScanner($("home-scan"), { select: pick });
   $("h-digits").onclick = () => go("digits"); $("h-chart").onclick = () => go("chart");
   const hr = new Date().getHours(); $("hi").textContent = hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
   if (feed.symbols.length) { buildGrid(); paintHero(true); }

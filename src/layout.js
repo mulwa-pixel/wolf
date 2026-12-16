@@ -1,5 +1,6 @@
 // App shell: page router (with #hash deep links), live market picker, sub-tabs, segmented controls, one-click trade, connection pill.
-import { feed, onTick, get, fmt, changePct } from "./feed.js";
+import { feed, onTick, get, fmt, changePct, sortedSymbols, isFav, toggleFav } from "./feed.js";
+import { toast } from "./toast.js";
 const $ = id => document.getElementById(id), body = document.body;
 const ls = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const sv = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
@@ -37,20 +38,34 @@ const opts = $("opts"), optb = $("optb"); optb.onclick = () => { opts.hidden = !
 const picker = $("picker"), pop = $("pickpop"), list = $("picklist"), q = $("pickq");
 const symEl = () => $("sym"), cur = () => symEl().value;
 export function selectMarket(s) { symEl().value = s; symEl().dispatchEvent(new Event("change")); paintPicker(); closePick(); }
-function rowHtml([s, n]) { const d = get(s), c = changePct(d); return `<button role="option" class="pr ${s === cur() ? "act" : ""}" data-s="${s}"><span class="pn">${n}</span><b data-k="p">${fmt(d)}</b><em data-k="c" class="${c >= 0 ? "y" : "n"}">${c >= 0 ? "+" : ""}${c.toFixed(2)}%</em></button>`; }
-function buildList() { const f = q.value.trim().toLowerCase(); list.innerHTML = feed.symbols.filter(([s, n]) => !f || (s + n).toLowerCase().includes(f)).map(rowHtml).join("") || '<p class="m pad">No match</p>'; }
+function rowHtml([s, n]) { const d = get(s), c = changePct(d); return `<button role="option" class="pr ${s === cur() ? "act" : ""}" data-s="${s}"><span class="pn"><span class="star ${isFav(s) ? "on" : ""}" data-star="${s}" title="Favourite" role="button" aria-label="Toggle favourite">★</span>${n}</span><b data-k="p">${fmt(d)}</b><em data-k="c" class="${c >= 0 ? "y" : "n"}">${c >= 0 ? "+" : ""}${c.toFixed(2)}%</em></button>`; }
+function buildList() { const f = q.value.trim().toLowerCase(); list.innerHTML = sortedSymbols().filter(([s, n]) => !f || (s + n).toLowerCase().includes(f)).map(rowHtml).join("") || '<p class="m pad">No match</p>'; }
 function paintPicker() { const s = cur(), d = get(s), c = changePct(d), n = feed.symbols.find(x => x[0] === s)?.[1] || symEl().selectedOptions[0]?.text || s;
   $("pk-n").textContent = n; $("pk-p").textContent = fmt(d); const e = $("pk-c"); e.textContent = (c >= 0 ? "+" : "") + c.toFixed(2) + "%"; e.className = "pk-c " + (c >= 0 ? "y" : "n"); }
 function openPick() { pop.hidden = false; picker.setAttribute("aria-expanded", "true"); q.value = ""; buildList(); q.focus({ preventScroll: true }); }
 function closePick() { pop.hidden = true; picker.setAttribute("aria-expanded", "false"); }
 picker.onclick = e => { e.stopPropagation(); pop.hidden ? openPick() : closePick(); };
-q.oninput = buildList; q.onclick = e => e.stopPropagation(); pop.onclick = e => { const r = e.target.closest("[data-s]"); if (r) selectMarket(r.dataset.s); else e.stopPropagation(); };
+q.oninput = buildList; q.onclick = e => e.stopPropagation(); pop.onclick = e => { const st = e.target.closest("[data-star]"); if (st) { e.stopPropagation(); toggleFav(st.dataset.star); buildList(); return; } const r = e.target.closest("[data-s]"); if (r) selectMarket(r.dataset.s); else e.stopPropagation(); };
 document.addEventListener("click", closePick); addEventListener("keydown", e => { if (e.key === "Escape") closePick(); });
 symEl().addEventListener("change", paintPicker);
 onTick((s, d) => { if (s === cur()) { paintPicker(); const e = $("pk-p"); e.classList.remove("fu", "fd"); void e.offsetWidth; e.classList.add(d.dir >= 0 ? "fu" : "fd"); }
   if (!pop.hidden) { const r = list.querySelector(`[data-s="${s}"]`); if (r) { const c = changePct(d); r.querySelector('[data-k="p"]').textContent = fmt(d); const ce = r.querySelector('[data-k="c"]'); ce.textContent = (c >= 0 ? "+" : "") + c.toFixed(2) + "%"; ce.className = c >= 0 ? "y" : "n"; } } });
 addEventListener("wolf:markets", () => { paintPicker(); if (!pop.hidden) buildList(); });
 paintPicker();
+
+// ---- keyboard shortcuts ----
+addEventListener("keydown", e => { if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  const k = e.key; if (/^[1-6]$/.test(k)) return go(PAGES[+k - 1]);
+  if (k === "/") { e.preventDefault(); return pop.hidden ? openPick() : closePick(); }
+  if (k === "[" || k === "]") { const l = sortedSymbols(), i = l.findIndex(x => x[0] === cur()), n = l[(i + (k === "]" ? 1 : l.length - 1)) % l.length]; if (n) selectMarket(n[0]); return; }
+  if (k === "?") toast("Keys: 1-6 pages · / search markets · [ ] previous / next market", "", 6000); });
+addEventListener("wolf:favs", () => { if (!pop.hidden) buildList(); });
+
+// ---- install as an app ----
+let deferred = null; const ib = $("install");
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; ib.hidden = false; });
+ib.onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; ib.hidden = true; };
+addEventListener("appinstalled", () => { ib.hidden = true; toast("WOLF installed", "ok", 3000); });
 
 // ---- connection pill ----
 setInterval(() => { const age = feed.lastTick ? (Date.now() - feed.lastTick) / 1000 : null, live = age !== null && age < 12;
