@@ -4,7 +4,7 @@ import "./strategy-lab.css";
 
 // WOLF Strategy Lab: visual strategy authoring only. Imported strategies are data,
 // never executable JavaScript. Execution is deliberately not wired to real accounts.
-const host = document.querySelector('.tab[data-t="x"]');
+const host = document.querySelector("#dbot-host");
 if (!host) throw new Error("WOLF Strategy Lab host section was not found.");
 
 host.innerHTML = `

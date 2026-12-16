@@ -30,3 +30,5 @@
  .sl-workarea{height:540px;min-height:460px}.sl-bottom{grid-template-columns:1fr}
  .sl-footer{flex-direction:column}
 }
+
+.dbot-page-host{min-width:0;width:100%}.dbot-page-host>.tab{display:block}body[data-page="dbot"] #pages{overflow:auto}

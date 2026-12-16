@@ -7,7 +7,7 @@ const sv = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch
 if (localStorage.getItem("theme") === null || localStorage.getItem("theme") === '"mt5"') sv("theme", "wolf");
 
 // ---- router ----
-const PAGES = ["home", "digits", "chart", "signals", "trade", "tools"];
+const PAGES = ["home", "digits", "chart", "signals", "trade", "tools", "dbot"];
 function go(p, push = true) {
   if (!PAGES.includes(p)) p = "home";
   body.dataset.page = p;
