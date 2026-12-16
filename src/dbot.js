@@ -27,8 +27,7 @@ host.innerHTML = `
   <div class="sl-run-controls">
     <label>Max trades / session <input id="sl-maxtrades" type="number" min="1" max="20" value="5"></label>
    <label>Cooldown (seconds) <input id="sl-cooldown" type="number" min="5" max="3600" value="60"></label>
-   <label>Expiry <input id="sl-duration" type="number" min="1" max="60" value="1"></label>
-   <label>Unit <select id="sl-unit"><option value="m">Minutes</option><option value="t">Ticks</option></select></label>
+   <button id="sl-account">Check demo account</button>
    <button id="sl-run" class="pri">▶ Run bot</button><button id="sl-stop" disabled>■ Stop</button>
   </div>
   <p class="sl-warning">Demo mode places real orders on your Deriv DEMO account. Paper mode simulates outcomes locally. Real-money execution is disabled.</p>
