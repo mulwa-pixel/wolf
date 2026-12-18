@@ -243,27 +243,15 @@ button.sm{padding:4px 10px;font-size:12px;border-radius:8px}
 .strat-note{opacity:.85;margin-top:8px}
 @media(max-width:520px){.strat-cards{grid-template-columns:1fr}.strat-pay{grid-template-columns:1fr 1fr}}
 
-/* ---- Oracle ---- */
-.orc-hero{border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px;background:var(--s2);display:flex;flex-direction:column;gap:12px}
-.orc-hero.sig{border-color:color-mix(in srgb,var(--up) 60%,var(--line));box-shadow:0 0 0 1px color-mix(in srgb,var(--up) 25%,transparent),0 0 28px var(--glow)}
-.orc-hero.wat{border-color:color-mix(in srgb,var(--warn) 50%,var(--line))}
-.orc-top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between}
-.orc-badge{font:800 11px Inter,sans-serif;letter-spacing:.08em;padding:4px 10px;border-radius:99px;background:var(--s1);color:var(--mut)}
-.orc-badge.y{background:color-mix(in srgb,var(--up) 24%,transparent);color:var(--up)}
-.orc-badge.w{background:color-mix(in srgb,var(--warn) 24%,transparent);color:var(--warn)}
-.orc-call{font:800 clamp(18px,4.6vw,26px) Inter,sans-serif;line-height:1.2}
-.orc-hero.sig .orc-call{color:var(--up)}
-.orc-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px 14px}
-.orc-nums>div{display:flex;flex-direction:column;gap:2px}
-.orc-nums small{font-size:11px;color:var(--mut)}
-.orc-nums b{font:700 18px var(--mono)}
-.orc-nums b.y{color:var(--up)}.orc-nums b.n{color:var(--dn)}
-.orc-ev{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--mut)}
-.orc-ev b{color:var(--tx);font-family:var(--mono)}
-.orc-payh{margin:2px 0 6px}
-.sc-grid b.sm{font:600 12px Inter,sans-serif}
-.orc-ledger{margin:14px 0;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--s2)}
-.orc-scan{margin-top:10px}.orc-scan summary{cursor:pointer;font-weight:600;font-size:13px}
-.orc-tbl{overflow-x:auto;margin-top:8px}
-.orc-tr{display:grid;grid-template-columns:1.3fr 1fr 1fr .9fr 1.1fr 1.2fr;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font:600 12px var(--mono);min-width:520px}
-.orc-tr.h{font:700 10px Inter,sans-serif;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+/* Strategy desk v2 – prediction banner + trade buttons */
+.strat-pred{margin:0 0 14px;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--s2)}
+.strat-pred.pred-good{border-color:color-mix(in srgb,var(--up) 55%,var(--line));background:linear-gradient(135deg,color-mix(in srgb,var(--up) 12%,var(--s2)),var(--s2))}
+.strat-pred.pred-watch{border-color:color-mix(in srgb,var(--warn) 45%,var(--line));background:linear-gradient(135deg,color-mix(in srgb,var(--warn) 10%,var(--s2)),var(--s2))}
+.pred-main{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.pred-badge{font:700 10px Inter,sans-serif;text-transform:uppercase;letter-spacing:.08em;padding:3px 8px;border-radius:99px;background:color-mix(in srgb,var(--up) 22%,transparent);color:var(--up)}
+.pred-watch .pred-badge{background:color-mix(in srgb,var(--warn) 22%,transparent);color:var(--warn)}
+.pred-conf{font:700 13px var(--mono);color:var(--tx)}
+.pred-msg{margin:8px 0 0;line-height:1.45}
+.strat-pred .pri{margin-top:10px}
+.sc-buy{margin-top:4px;align-self:flex-start}
+.scard.cand .sc-buy{border-color:color-mix(in srgb,var(--up) 40%,var(--line))}
