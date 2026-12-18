@@ -1,6 +1,6 @@
 // Digits page. One persistent DOM that is updated in place on every tick, so rings fill, bars grow and the tape slides (CSS transitions).
 // History comes from ticks_history; live ticks come from the shared feed (never a second subscription).
-// Everything shown DESCRIBES past ticks; none of it predicts the next tick.
+// Historical diagnostics and conservative, walk-forward Over/Under research; no orders are placed by this module.
 import { request } from "./deriv.js";
 import { callFn } from "./cloud.js";
 import { feed, onTick, get, fmt, rate, changePct, sortedSymbols } from "./feed.js";
@@ -8,6 +8,7 @@ import { mountScanner } from "./scanner.js";
 import { mountAlerts } from "./alerts.js";
 import { toast } from "./toast.js";
 import { digitsFromPrices, analyseDigits, verdict, rolling, runStats, expectedRunHist, testRule, proportionTest } from "./digit-engine.js";
+import { predictOverUnder } from "./predictive-engine.js";
 import { strategyDesk, fmtPct, fmtZ, fmtEV } from "./strategy-desk.js";
 import { lineChart, equityChart, runChart, fmtP, pc } from "./digit-charts.js";
 import { el, esc, flash, tween, spark, sparkSvg, Tape } from "./live-ui.js";
@@ -46,6 +47,24 @@ function init(root) {
    <div class="tile"><small>Ticks analysed</small><b id="t-n">–</b><span class="m" id="t-n2"></span></div>
   </div>
   <section class="card" id="dg-why"></section>
+  <section class="card wolf-predictor" id="dg-predictor">
+    <div class="ch"><div><div class="wp-eyebrow">WOLF QUANT RESEARCH</div><h3>Over / Under predictive validation</h3><p class="m small">Walk-forward probability estimates, confidence bounds and live-payout expectancy. Research only — no orders.</p></div><span class="live warn" id="wp-status">COLLECTING</span></div>
+    <div class="wp-contracts">
+      <div class="wp-contract"><div class="wp-contract-title">OVER <b id="wp-over-side">4</b></div><strong id="wp-over-prob">—</strong><small id="wp-over-meta">Awaiting sample</small><div class="wp-meter"><i id="wp-over-bar"></i></div></div>
+      <div class="wp-contract"><div class="wp-contract-title">UNDER <b id="wp-under-side">4</b></div><strong id="wp-under-prob">—</strong><small id="wp-under-meta">Awaiting sample</small><div class="wp-meter"><i id="wp-under-bar"></i></div></div>
+    </div>
+    <div class="wp-controls">
+      <label>OVER net profit / 1 stake<input id="wp-pay-over" type="number" min="0" step="0.01" placeholder="Live quote" value="${cfg.payOver ?? ""}"></label>
+      <label>UNDER net profit / 1 stake<input id="wp-pay-under" type="number" min="0" step="0.01" placeholder="Live quote" value="${cfg.payUnder ?? ""}"></label>
+      <span class="m small">Enter net profit, not total return. Quotes are contract-specific.</span>
+    </div>
+    <div class="wp-decision" id="wp-decision"><span>WOLF ASSESSMENT</span><b id="wp-decision-title">NO TRADE</b><small id="wp-decision-note">Collect at least 500 ticks and enter current quotes.</small></div>
+    <div class="wp-metrics">
+      <div><small>Selected side</small><b id="wp-side">—</b></div><div><small>95% historical interval</small><b id="wp-ci">—</b></div><div><small>Out-of-sample Brier</small><b id="wp-brier">—</b></div><div><small>Break-even probability</small><b id="wp-be">—</b></div><div><small>Expected value / stake</small><b id="wp-ev">—</b></div><div><small>Walk-forward forecasts</small><b id="wp-oos">—</b></div>
+    </div>
+    <div class="wp-reasons" id="wp-reasons">No validated edge is assumed.</div>
+    <p class="m small">OVER b wins on digits greater than b. UNDER b wins on digits less than b. The selected barrier is identical on both sides; the middle digit loses both contracts. Confidence intervals describe historical frequency, not certainty about the next tick. A candidate edge is not a guarantee.</p>
+  </section>
   <section class="card" id="dg-scan"></section>
   <div class="dg-two">
    <section class="card"><div class="ch"><h3>Over / Under</h3><div class="pills" id="dg-bar">${[...Array(9).keys()].map(b => `<button data-b="${b}" class="${b === cfg.barrier ? "on" : ""}">${b}</button>`).join("")}</div></div>
@@ -198,7 +217,36 @@ function init(root) {
     const gm = Math.max(12, ...a.gaps.map(g => g.since), ...a.gaps.map(g => g.avg || 0)); gps.forEach((g, d) => { const x = a.gaps[d]; g.querySelector("i").style.width = Math.min(100, x.since / gm * 100) + "%"; g.querySelector("u").style.left = Math.min(100, (x.avg || 0) / gm * 100) + "%"; g.lastChild.textContent = x.since; });
     drawRule(digits);
     drawStrategy(digits);
+    drawPredictor(all, b);
   }
+  const wp = id => document.getElementById(id);
+  const wpPct = x => Number.isFinite(x) ? `${(x * 100).toFixed(1)}%` : "—";
+  const wpNum = x => Number.isFinite(x) ? x.toFixed(4) : "—";
+  function drawPredictor(all, barrier) {
+    const over = predictOverUnder(all, { barrier, kind: "over", payoutProfit: cfg.payOver === "" ? null : Number(cfg.payOver) });
+    const under = predictOverUnder(all, { barrier, kind: "under", payoutProfit: cfg.payUnder === "" ? null : Number(cfg.payUnder) });
+    const fmtSide = (x, side) => {
+      wp(`wp-${side}-side`).textContent = String(barrier);
+      wp(`wp-${side}-prob`).textContent = wpPct(x.estimatedProbability);
+      wp(`wp-${side}-meta`).textContent = x.status === "invalid-contract" ? "Invalid Deriv contract at this barrier" : `Observed ${wpPct(x.observedRate)} · theoretical ${wpPct(x.baseline)} · ${x.sampleSize.toLocaleString()} ticks`;
+      wp(`wp-${side}-bar`).style.width = `${Math.max(0, Math.min(100, (x.estimatedProbability || 0) * 100))}%`;
+    };
+    fmtSide(over, "over"); fmtSide(under, "under");
+    const eligible = [over, under].filter(x => x.status === "candidate-edge").sort((a,b) => (b.expectedValuePerStake ?? -Infinity) - (a.expectedValuePerStake ?? -Infinity));
+    const best = eligible[0] || null, shown = best || ((over.sampleSize || 0) >= (under.sampleSize || 0) ? over : under);
+    const status = wp("wp-status"); status.textContent = all.length >= 500 ? (best ? "EDGE CANDIDATE" : "NO VALIDATED EDGE") : "COLLECTING";
+    status.className = `live ${best ? "ok" : "warn"}`;
+    wp("wp-decision-title").textContent = best ? best.side : "NO TRADE";
+    wp("wp-decision-note").textContent = best ? "Statistical gates passed in this sample; independently verify quote and risk." : (shown.reasons || ["Insufficient evidence."]).join(" · ");
+    wp("wp-side").textContent = shown.side || `Invalid ${shown.kind?.toUpperCase() || "contract"}`;
+    wp("wp-ci").textContent = shown.confidenceInterval95 ? `${wpPct(shown.confidenceInterval95.low)} – ${wpPct(shown.confidenceInterval95.high)}` : "—";
+    wp("wp-brier").textContent = Number.isFinite(shown.validation?.brier) ? wpNum(shown.validation.brier) : "—";
+    wp("wp-be").textContent = shown.breakEvenProbability == null ? "Enter quote" : wpPct(shown.breakEvenProbability);
+    wp("wp-ev").textContent = shown.expectedValuePerStake == null ? "—" : `${shown.expectedValuePerStake >= 0 ? "+" : ""}${wpNum(shown.expectedValuePerStake)}`;
+    wp("wp-oos").textContent = shown.validation?.n?.toLocaleString?.() ?? "0";
+    wp("wp-reasons").textContent = best ? "All configured statistical and payout gates passed. This remains a candidate, not proof of a persistent market edge." : [...new Set([...(over.reasons || []), ...(under.reasons || [])])].join(" · ");
+  }
+
   function drawRule(digits) {
     const k = Math.max(1, Math.min(20, Math.round(cfg.k))), edge = Math.max(0, Math.min(.3, cfg.edge / 100)), r = testRule(digits, { kind: cfg.kind, runLength: k, barrier: cfg.barrier, mode: cfg.mode, edge }), t = proportionTest(r.wins, r.bets, r.expectedRate || .5);
     const ln = (nme, s) => `<div class="row"><span>${nme}</span><span class="${Math.abs(s.z) >= 2 ? "w" : ""}">${s.bets ? `${s.bets} bets · ${pc(s.hitRate)} vs ${pc(s.expectedRate)} · z ${s.z.toFixed(2)}` : "no bets"}</span></div>`;
@@ -371,8 +419,12 @@ function init(root) {
   $("dg-sfam").value = cfg.stratFamily || "ou";
   $("dg-sfam").onchange = () => { cfg.stratFamily = $("dg-sfam").value; save(); stats(); };
   $("dg-sdig").onclick = e => { const b = e.target.closest("button"); if (!b) return; cfg.stratDigit = +b.dataset.d; save(); $("dg-sdig").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); stats(); };
-  const payBind = (id, key) => { $(id).onchange = () => { cfg[key] = $(id).value; save(); stats(); }; };
+  const payBind = (id, key) => { $(id).onchange = () => { cfg[key] = $(id).value; if (key === "payOver" && wp("wp-pay-over")) wp("wp-pay-over").value = $(id).value; if (key === "payUnder" && wp("wp-pay-under")) wp("wp-pay-under").value = $(id).value; save(); stats(); }; };
   payBind("dg-pay-over", "payOver"); payBind("dg-pay-under", "payUnder");
+  [ ["wp-pay-over", "payOver", "dg-pay-over"], ["wp-pay-under", "payUnder", "dg-pay-under"] ].forEach(([id, key, mirror]) => {
+    $(id).onchange = () => { cfg[key] = $(id).value; $(mirror).value = $(id).value; save(); stats(); };
+    $(mirror).addEventListener("input", () => { $(id).value = $(mirror).value; });
+  });
   payBind("dg-pay-even", "payEven"); payBind("dg-pay-odd", "payOdd");
   payBind("dg-pay-matches", "payMatches"); payBind("dg-pay-differs", "payDiffers");
 
