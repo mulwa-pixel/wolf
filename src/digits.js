@@ -1,6 +1,6 @@
 // Digits page. One persistent DOM that is updated in place on every tick, so rings fill, bars grow and the tape slides (CSS transitions).
 // History comes from ticks_history; live ticks come from the shared feed (never a second subscription).
-// Historical statistics and a conservative, out-of-sample-tested contract assessment.
+// Everything shown DESCRIBES past ticks; none of it predicts the next tick.
 import { request } from "./deriv.js";
 import { callFn } from "./cloud.js";
 import { feed, onTick, get, fmt, rate, changePct, sortedSymbols } from "./feed.js";
@@ -8,7 +8,7 @@ import { mountScanner } from "./scanner.js";
 import { mountAlerts } from "./alerts.js";
 import { toast } from "./toast.js";
 import { digitsFromPrices, analyseDigits, verdict, rolling, runStats, expectedRunHist, testRule, proportionTest } from "./digit-engine.js";
-import { predictOverUnder } from "./predictive-engine.js";
+import { strategyDesk, fmtPct, fmtZ, fmtEV } from "./strategy-desk.js";
 import { lineChart, equityChart, runChart, fmtP, pc } from "./digit-charts.js";
 import { el, esc, flash, tween, spark, sparkSvg, Tape } from "./live-ui.js";
 
@@ -17,8 +17,7 @@ if (root) { try { init(root); } catch (e) { root.innerHTML = `<div class="card">
 
 function init(root) {
   const ls = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-  const cfg = { win: 1000, kind: "ou", barrier: 4, digit: 7, mode: "reversion", k: 3, edge: 5, payoutOver: "", payoutUnder: "", ...ls("dg_cfg", {}) };
-  cfg.barrier = Math.max(0, Math.min(8, Math.round(Number(cfg.barrier) || 0)));
+  const cfg = { win: 1000, kind: "ou", barrier: 4, digit: 5, mode: "reversion", k: 3, edge: 5, stratFamily: "ou", stratDigit: 5, payOver: "", payUnder: "", payEven: "", payOdd: "", payMatches: "", payDiffers: "", ...ls("dg_cfg", {}) };
   const save = () => localStorage.setItem("dg_cfg", JSON.stringify(cfg));
   const st = { sym: null, prices: [], times: [], pip: null, ready: false, token: 0, started: false, err: "", lastDigits: 0 };
   const trade = { run: false, busy: false, lastT: 0, n: 0, pl: 0, rows: [] };
@@ -46,21 +45,6 @@ function init(root) {
    <div class="tile"><small>Next-digit dependence</small><b id="t-lag">–</b><span class="m" id="t-lag2"></span></div>
    <div class="tile"><small>Ticks analysed</small><b id="t-n">–</b><span class="m" id="t-n2"></span></div>
   </div>
-  <section class="card wolf-predictor" id="dg-predictor">
-    <div class="ch"><div><h3>WOLF predictive assessment</h3><p class="m small">Same-barrier OVER and UNDER · rolling tick history · prequential validation</p></div><span class="wp-status" id="wp-status">WAITING</span></div>
-    <div class="wp-controls">
-      <label>Selected barrier <b id="wp-barrier-label">${cfg.barrier}</b><span class="m small">Use the barrier selected above</span></label>
-      <label>OVER net profit per 1 stake<input id="wp-over-payout" type="number" min="0.01" step="0.01" placeholder="Enter live Deriv quote" value="${esc(cfg.payoutOver)}"></label>
-      <label>UNDER net profit per 1 stake<input id="wp-under-payout" type="number" min="0.01" step="0.01" placeholder="Enter live Deriv quote" value="${esc(cfg.payoutUnder)}"></label>
-    </div>
-    <div class="wp-sides">
-      <article class="wp-side"><div class="wp-side-head"><b id="wp-over-title">OVER ${cfg.barrier}</b><span id="wp-over-state">—</span></div><strong id="wp-over-prob">—</strong><div class="wp-track"><i id="wp-over-fill"></i></div><p id="wp-over-meta" class="m small">Waiting for tick history</p></article>
-      <article class="wp-side"><div class="wp-side-head"><b id="wp-under-title">UNDER ${cfg.barrier}</b><span id="wp-under-state">—</span></div><strong id="wp-under-prob">—</strong><div class="wp-track"><i id="wp-under-fill"></i></div><p id="wp-under-meta" class="m small">Waiting for tick history</p></article>
-    </div>
-    <div class="wp-decision" id="wp-decision"><small>WOLF decision</small><b id="wp-decision-title">NO TRADE</b><p id="wp-decision-reason">Collecting data. No signal is issued until the evidence and quoted payout pass all checks.</p></div>
-    <div class="wp-metrics"><div><small>95% historical interval</small><b id="wp-ci">—</b></div><div><small>Out-of-sample Brier</small><b id="wp-brier">—</b></div><div><small>Break-even probability</small><b id="wp-be">—</b></div><div><small>Expected value / stake</small><b id="wp-ev">—</b></div></div>
-    <p id="wp-reasons" class="m small">A forecast is not a guarantee. NO TRADE is the default.</p>
-  </section>
   <section class="card" id="dg-why"></section>
   <section class="card" id="dg-scan"></section>
   <div class="dg-two">
@@ -84,6 +68,33 @@ function init(root) {
    <section class="card"><div class="ch"><h3>Ticks since last seen</h3><span class="m small">| = average gap</span></div><div class="gaps" id="dg-gaps">${[...Array(10).keys()].map(d => `<div class="gp"><b>${d}</b><div class="tk"><i></i><u></u></div><span>–</span></div>`).join("")}</div><p class="m small">A digit that is "overdue" is not more likely next: each tick is independent in a fair generator.</p></section>
   </div>
   <section class="card" id="dg-alerts"></section>
+  <section class="card strat-desk" id="dg-strat">
+   <div class="ch"><h3>Strategy desk</h3><span class="m small">select a digit · maths + confidence</span></div>
+   <div class="ctl strat-ctl">
+     <label>Family
+       <select id="dg-sfam">
+         <option value="ou">Over / Under</option>
+         <option value="eo">Even / Odd</option>
+         <option value="md">Matches / Differs</option>
+       </select>
+     </label>
+     <label>Digit / barrier
+       <div class="pills" id="dg-sdig">${[...Array(10).keys()].map(d => `<button data-d="${d}" class="${d === cfg.stratDigit ? "on" : ""}">${d}</button>`).join("")}</div>
+     </label>
+   </div>
+   <div class="ctl strat-pay">
+     <label title="Net profit on a 1-unit stake from Deriv quote">Payout Over <input id="dg-pay-over" type="number" step="0.01" min="0" placeholder="e.g. 0.85" value="${cfg.payOver ?? ""}"></label>
+     <label>Under <input id="dg-pay-under" type="number" step="0.01" min="0" placeholder="e.g. 0.85" value="${cfg.payUnder ?? ""}"></label>
+     <label>Even <input id="dg-pay-even" type="number" step="0.01" min="0" value="${cfg.payEven ?? ""}"></label>
+     <label>Odd <input id="dg-pay-odd" type="number" step="0.01" min="0" value="${cfg.payOdd ?? ""}"></label>
+     <label>Matches <input id="dg-pay-matches" type="number" step="0.01" min="0" value="${cfg.payMatches ?? ""}"></label>
+     <label>Differs <input id="dg-pay-differs" type="number" step="0.01" min="0" value="${cfg.payDiffers ?? ""}"></label>
+   </div>
+   <div id="dg-strat-head" class="strat-head"></div>
+   <div id="dg-strat-cards" class="strat-cards"></div>
+   <div id="dg-strat-run" class="strat-run m small"></div>
+   <p id="dg-strat-note" class="m small strat-note"></p>
+  </section>
   <section class="card"><div class="ch"><h3>Rule lab</h3><span class="m small">tests an idea on history only</span></div>
     <div class="ctl"><label>Behaviour<select id="dg-mode"><option value="reversion">Reversion: bet against a run</option><option value="momentum">Momentum: bet with a run</option></select></label>
      <label>Run length K<input id="dg-k" type="number" min="1" max="20" value="${cfg.k}"></label><label>Payout margin %<input id="dg-edge" type="number" min="0" max="30" step="0.5" value="${cfg.edge}"></label></div><div id="dg-rule"></div></section>
@@ -146,30 +157,6 @@ function init(root) {
     if (!st.ready && !st.prices.length) return; const { digits: all, decimals } = decoded(), n0 = Math.min(cfg.win, all.length), digits = all.slice(-n0), n = digits.length, b = cfg.barrier;
     st.dec = decimals; $("dg-meta").textContent = `${all.length.toLocaleString()} ticks loaded · ${decimals} dp${st.err ? " · " + st.err : ""}`;
     if (n < 30) return; const a = analyseDigits(digits, { barrier: b, short: 100 }), v = verdict(a), last = a.last; st.snap = { a, v, n, b, digits };
-    // WOLF predictor consumes the actual digit stream; both contracts use the exact same selected barrier.
-    const wpOver = predictOverUnder(all, { barrier: b, kind: "over", payoutProfit: cfg.payoutOver || null });
-    const wpUnder = predictOverUnder(all, { barrier: b, kind: "under", payoutProfit: cfg.payoutUnder || null });
-    const wpFmt = x => Number.isFinite(x) ? pc(x, 1) : "—";
-    const wpPaint = (side, result) => {
-      $("wp-" + side + "-title").textContent = `${side.toUpperCase()} ${b}`;
-      $("wp-" + side + "-prob").textContent = wpFmt(result.estimatedProbability);
-      $("wp-" + side + "-fill").style.width = Number.isFinite(result.estimatedProbability) ? `${Math.max(0, Math.min(100, result.estimatedProbability * 100))}%` : "0%";
-      $("wp-" + side + "-state").textContent = result.status === "candidate-edge" ? "CANDIDATE EDGE" : result.status === "invalid-contract" ? "INVALID CONTRACT" : "NO EDGE";
-      $("wp-" + side + "-meta").textContent = result.status === "invalid-contract" ? result.reasons.join(" ") : `Observed ${wpFmt(result.observedRate)} · theoretical ${wpFmt(result.baseline)} · ${result.sampleSize.toLocaleString()} ticks · stability ${wpFmt(result.stability)}`;
-    };
-    wpPaint("over", wpOver); wpPaint("under", wpUnder);
-    const wpEligible = [wpOver, wpUnder].filter(x => x.status === "candidate-edge").sort((x,y) => (y.expectedValuePerStake ?? -Infinity) - (x.expectedValuePerStake ?? -Infinity));
-    const wpBest = wpEligible[0] || null, wpShown = wpBest || (wpOver.status !== "invalid-contract" ? wpOver : wpUnder);
-    $("wp-status").textContent = all.length < 500 ? "COLLECTING DATA" : "ANALYSIS UPDATED";
-    $("wp-barrier-label").textContent = String(b);
-    $("wp-decision-title").textContent = wpBest ? wpBest.side : "NO TRADE";
-    $("wp-decision-reason").textContent = wpBest ? "Statistical filters passed on historical data and the entered payout. This remains an experimental candidate, not a promise of the next tick." : "Neither side currently passes every sample, stability, out-of-sample and payout test.";
-    const wpCI = wpShown.confidenceInterval95;
-    $("wp-ci").textContent = wpCI ? `${wpFmt(wpCI.low)} – ${wpFmt(wpCI.high)}` : "—";
-    $("wp-brier").textContent = Number.isFinite(wpShown.validation?.brier) ? wpShown.validation.brier.toFixed(4) : "—";
-    $("wp-be").textContent = wpShown.breakEvenProbability == null ? "Enter payout" : wpFmt(wpShown.breakEvenProbability);
-    $("wp-ev").textContent = wpShown.expectedValuePerStake == null ? "Enter payout" : wpShown.expectedValuePerStake.toFixed(4);
-    $("wp-reasons").textContent = (wpBest || wpShown).reasons?.join(" · ") || "No additional warnings.";
     // orbs
     const mx = Math.max(...a.frequencies, .1); orbs.forEach((o, d) => { const s = a.stats[d]; o.querySelector(".fg").setAttribute("stroke-dasharray", `${(C * Math.min(1, s.f / mx)).toFixed(1)} ${C.toFixed(1)}`);
       tween(o.querySelector(".op"), s.f * 100, x => x.toFixed(1) + "%"); const z = o.querySelector(".oz"); z.textContent = (s.z >= 0 ? "+" : "") + s.z.toFixed(1) + "σ"; z.className = "oz" + (s.flag ? " flag" : "");
@@ -182,7 +169,7 @@ function init(root) {
     $("dg-why").innerHTML = `<div class="ch"><h3>What the numbers say</h3></div><ul class="why">${v.notes.map(t => `<li>${esc(t)}</li>`).join("")}</ul>`;
     // meters
     const o = a.overUnder[b]; meter("m-over", `OVER ${b} · digits ${b + 1}–9`, o.over, (9 - b) / 10);
-    const u = a.overUnder[b]; if (u.under) meter("m-under", `UNDER ${b} · digits 0–${b - 1}`, u.under, b / 10); else { $("m-under").querySelector(".ml").textContent = `UNDER ${b} · invalid`; $("m-under").querySelector(".mv").textContent = "—"; $("m-under").querySelector(".mt").textContent = "no winning digits"; $("m-under").querySelector(".mz").textContent = "—"; $("m-under").querySelector(".mbar i").style.width = "0%"; $("m-under").querySelector(".mbar u").style.left = "0%"; }
+    const u = a.overUnder[b + 1]; meter("m-under", `UNDER ${b + 1} · digits 0–${b}`, u.under, (b + 1) / 10);
     meter("m-even", "EVEN", a.parity.even, .5); meter("m-odd", "ODD", a.parity.odd, .5);
     const zn = zone(), pz = cfg.kind === "eo" ? .5 : (9 - b) / 10, wins = [20, 50, 100].filter(w => w <= n);
     $("dg-recent").innerHTML = `<div class="rc-h">${cfg.kind === "eo" ? "Even" : "Over " + b} in the most recent ticks</div>` + wins.map(w => { const t = proportionTest(digits.slice(-w).filter(zn).length, w, pz);
@@ -208,12 +195,73 @@ function init(root) {
     $("dg-runh").textContent = cfg.kind === "eo" ? "even / odd runs" : `over / under ${b} runs`; $("dg-runs").innerHTML = runChart(run.hist, expectedRunHist(n, pz, 12), 12);
     const gm = Math.max(12, ...a.gaps.map(g => g.since), ...a.gaps.map(g => g.avg || 0)); gps.forEach((g, d) => { const x = a.gaps[d]; g.querySelector("i").style.width = Math.min(100, x.since / gm * 100) + "%"; g.querySelector("u").style.left = Math.min(100, (x.avg || 0) / gm * 100) + "%"; g.lastChild.textContent = x.since; });
     drawRule(digits);
+    drawStrategy(digits);
   }
   function drawRule(digits) {
     const k = Math.max(1, Math.min(20, Math.round(cfg.k))), edge = Math.max(0, Math.min(.3, cfg.edge / 100)), r = testRule(digits, { kind: cfg.kind, runLength: k, barrier: cfg.barrier, mode: cfg.mode, edge }), t = proportionTest(r.wins, r.bets, r.expectedRate || .5);
     const ln = (nme, s) => `<div class="row"><span>${nme}</span><span class="${Math.abs(s.z) >= 2 ? "w" : ""}">${s.bets ? `${s.bets} bets · ${pc(s.hitRate)} vs ${pc(s.expectedRate)} · z ${s.z.toFixed(2)}` : "no bets"}</span></div>`;
     $("dg-rule").innerHTML = `<div class="rule2"><div>${[["Events (one per run)", r.bets], ["Hit rate / chance", `${pc(r.hitRate)} / ${pc(r.expectedRate)}`], ["Break-even hit rate", pc(r.breakEven)], ["z-score · p", `${Number.isFinite(r.z) ? r.z.toFixed(2) : "–"} · ${fmtP(t.pValue)}`], ["Net (stakes, margin applied)", (r.net >= 0 ? "+" : "") + r.net.toFixed(1)]].map(([a, b]) => `<div class="row"><span>${a}</span><span>${b}</span></div>`).join("")}${ln("First 70%", r.inSample)}${ln("Last 30% (out of sample)", r.outSample)}</div><div>${equityChart(r.curve)}</div></div>
       <p class="m small">${!r.bets ? "No qualifying runs in this sample." : Math.abs(r.z) < 2 ? "Hit rate is within noise of chance: no evidence of an edge. After the payout margin the expected result is a slow loss." : "|z| above 2 happens by chance about 1 time in 20 per rule tried. If the last 30% disagrees with the first 70%, it was noise."}</p>`;
+  }
+
+
+  function drawStrategy(digits) {
+    const fam = cfg.stratFamily || "ou";
+    const dig = Math.max(0, Math.min(9, Math.round(+cfg.stratDigit || 0)));
+    const payout = {
+      over: cfg.payOver === "" || cfg.payOver == null ? null : +cfg.payOver,
+      under: cfg.payUnder === "" || cfg.payUnder == null ? null : +cfg.payUnder,
+      even: cfg.payEven === "" || cfg.payEven == null ? null : +cfg.payEven,
+      odd: cfg.payOdd === "" || cfg.payOdd == null ? null : +cfg.payOdd,
+      matches: cfg.payMatches === "" || cfg.payMatches == null ? null : +cfg.payMatches,
+      differs: cfg.payDiffers === "" || cfg.payDiffers == null ? null : +cfg.payDiffers,
+    };
+    let desk;
+    try {
+      desk = strategyDesk(digits, { family: fam, digitOrBarrier: dig, payout, runK: cfg.k });
+    } catch (e) {
+      $("dg-strat-head").innerHTML = `<b class="n">Strategy desk error</b>`;
+      $("dg-strat-cards").innerHTML = "";
+      $("dg-strat-run").textContent = "";
+      $("dg-strat-note").textContent = e.message;
+      return;
+    }
+    const toneCls = desk.tone === "good" ? "y" : desk.tone === "warn" ? "w" : "m";
+    $("dg-strat-head").innerHTML = `<div class="strat-title"><b class="${toneCls}">${esc(desk.headline)}</b><span class="m small">${esc(desk.title)} · ${desk.sampleSize.toLocaleString()} ticks</span></div>`;
+    $("dg-strat-cards").innerHTML = desk.cards.map(c => {
+      const st = c.status === "candidate" ? "cand" : c.status === "watch" ? "watch" : "none";
+      const confBar = Math.round(c.confidence);
+      return `<div class="scard ${st}">
+        <div class="sc-h"><b>${esc(c.label)}</b><span class="sc-st">${c.status}</span></div>
+        <div class="sc-grid">
+          <div><span class="m">Observed</span><b>${fmtPct(c.observed)}</b></div>
+          <div><span class="m">Theory</span><b>${fmtPct(c.theory, 0)}</b></div>
+          <div><span class="m">Estimate</span><b>${fmtPct(c.estimate)}</b></div>
+          <div><span class="m">95% CI</span><b>${fmtPct(c.ci.low)}–${fmtPct(c.ci.high)}</b></div>
+          <div><span class="m">z</span><b>${fmtZ(c.z)}</b></div>
+          <div><span class="m">Stability</span><b>${(c.stability * 100).toFixed(0)}%</b></div>
+          <div><span class="m">EV / stake</span><b class="${c.expectedValue > 0 ? "y" : c.expectedValue < 0 ? "n" : ""}">${fmtEV(c.expectedValue)}</b></div>
+          <div><span class="m">Break-even</span><b>${c.breakEven != null ? fmtPct(c.breakEven) : "–"}</b></div>
+        </div>
+        <div class="sc-conf"><span>Confidence ${confBar}</span><div class="sc-bar"><i style="width:${confBar}%"></i></div></div>
+        ${c.reasons.length ? `<ul class="sc-why">${c.reasons.slice(0, 3).map(r => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}
+      </div>`;
+    }).join("");
+    let runTxt = "";
+    if (desk.runInfo) {
+      const r = desk.runInfo;
+      runTxt = `Current ${r.zone} run length: <b>${r.currentLength}</b>${Number.isFinite(r.z) ? ` · runs z ${fmtZ(r.z)}` : ""}. Longest in sample: ${r.longest}.`;
+    }
+    if (desk.digitShare) {
+      const s = desk.digitShare;
+      runTxt += (runTxt ? " · " : "") + `Digit ${s.digit} share ${fmtPct(s.share)} (theory 10%, z ${fmtZ(s.z)}).`;
+    }
+    if (desk.context.gap) {
+      const g = desk.context.gap;
+      runTxt += (runTxt ? " · " : "") + `Ticks since last ${desk.context.digit}: <b>${g.since}</b>${Number.isFinite(g.avg) ? ` (avg gap ${g.avg.toFixed(1)})` : ""}.`;
+    }
+    $("dg-strat-run").innerHTML = runTxt || "—";
+    $("dg-strat-note").textContent = desk.disclaimer;
   }
 
   // ---- demo trading (unchanged behaviour: demo only, via Supabase function) ----
@@ -246,10 +294,17 @@ function init(root) {
   const segBind = (id, key, num) => { $(id).onclick = e => { const b = e.target.closest("button"); if (!b) return; cfg[key] = num ? +b.dataset.v : b.dataset.v; save(); $(id).querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); if (key === "kind") tape.recolor(); stats(); }; };
   segBind("dg-win", "win", true); segBind("dg-kind", "kind", false);
   $("dg-bar").onclick = e => { const b = e.target.closest("button"); if (!b) return; cfg.barrier = +b.dataset.b; save(); $("dg-bar").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); stats(); };
-  for (const [id, key] of [["wp-over-payout", "payoutOver"], ["wp-under-payout", "payoutUnder"]]) $(id).onchange = () => { const value = $(id).value.trim(); cfg[key] = value && Number(value) > 0 ? value : ""; save(); stats(); };
   $("dg-orbs").onclick = e => { const o = e.target.closest(".orb"); if (o) { cfg.digit = +o.dataset.d; save(); stats(); } };
   $("dg-vp").onclick = e => { const o = e.target.closest(".vb"); if (o) { cfg.digit = +o.dataset.d; save(); stats(); } };
   const num = (id, key) => { $(id).onchange = () => { cfg[key] = +$(id).value; save(); stats(); }; }; num("dg-k", "k"); num("dg-edge", "edge");
+  $("dg-sfam").value = cfg.stratFamily || "ou";
+  $("dg-sfam").onchange = () => { cfg.stratFamily = $("dg-sfam").value; save(); stats(); };
+  $("dg-sdig").onclick = e => { const b = e.target.closest("button"); if (!b) return; cfg.stratDigit = +b.dataset.d; save(); $("dg-sdig").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); stats(); };
+  const payBind = (id, key) => { $(id).onchange = () => { cfg[key] = $(id).value; save(); stats(); }; };
+  payBind("dg-pay-over", "payOver"); payBind("dg-pay-under", "payUnder");
+  payBind("dg-pay-even", "payEven"); payBind("dg-pay-odd", "payOdd");
+  payBind("dg-pay-matches", "payMatches"); payBind("dg-pay-differs", "payDiffers");
+
   $("dg-mode").onchange = () => { cfg.mode = $("dg-mode").value; save(); stats(); };
   symEl().addEventListener("change", () => { markChip(); if (st.started) load(); });
   addEventListener("wolf:page", e => { if (e.detail === "digits") { markChip(); if (!st.started) load(); else { paintHero(true); stats(); } } });
