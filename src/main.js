@@ -2,6 +2,7 @@ import { createChart } from "lightweight-charts";
 import "./app.css";
 import { feed, setSymbols, onTick } from "./feed.js";
 import "./digits.js";
+import "./intelligence.js";
 import "./dash.js";
 import "./desk.js";
 import "./dbot.js";
