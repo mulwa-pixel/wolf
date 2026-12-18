@@ -16,6 +16,7 @@ import { ALL, TOT, check } from "./hound.js";
 import { metrics } from "./metrics.js";
 import { ema, rsi, donchian, macd } from "./indicators.js";
 import { CFG, prepare, evaluate, backtest } from "./strategy.js";
+import { evaluatePullback1m, payoutGate } from "./pullback-1m.js";
 
 const NOEL = new Proxy({}, { get: (t, k) => k === "classList" ? { toggle() {}, add() {} } : k === "style" || k === "dataset" ? {} : k === "checked" || k === "hidden" ? false : k === "value" ? "" : () => NOEL, set: () => true });
 const $ = id => document.getElementById(id) || (console.warn("Missing page element #" + id), NOEL); // a missing element can no longer stop the whole app
@@ -199,6 +200,16 @@ async function run() {
     l10.setData(line(cc, ema(ccl, 10))); l20.setData(line(cc, ema(ccl, 20))); const dn = donchian(cc, 20); dU.setData(line(cc, dn.up)); dL.setData(line(cc, dn.lo));
     const bb = bands(cc); bU.setData(line(cc, bb.up)); bM.setData(line(cc, bb.mid)); bL.setData(line(cc, bb.lo));
     const mm = macd(ccl); mh.setData(cc.map((x, i) => ({ time: x.time, value: mm.h[i], color: mm.h[i] >= 0 ? "#2ebd85" : "#f6465d" }))); ml.setData(line(cc, mm.m)); ms.setData(line(cc, mm.s));
+    // Dedicated 1M Higher/Lower pullback strategy (closed candles only).
+    const pb = evaluatePullback1m(D[60] || []);
+    const pbState = $("pb1m-state"), pbChecks = $("pb1m-checks"), pbPay = $("pb1m-payout"), pbPayInfo = $("pb1m-payinfo");
+    if (pbState && pbChecks && pbPay && pbPayInfo) {
+      pbState.innerHTML = `<div class="row"><b>Current decision</b><b class="${pb.signal ? (pb.direction > 0 ? "y" : "n") : "m"}">${pb.signal ? (pb.direction > 0 ? "HIGHER SETUP" : "LOWER SETUP") : "NO TRADE"}</b></div><p>${pb.reason}</p>`;
+      pbChecks.innerHTML = pb.checks.map(x => `<div class="row"><span>${x.label}</span><span class="${x.ok ? "y" : "n"}">${x.ok ? "PASS" : "WAIT / FAIL"} ${x.value}</span></div>`).join("");
+      const pg = payoutGate(pbPay.value), be = pg.valid ? (pg.breakeven * 100).toFixed(1) + "%" : "—";
+      pbPayInfo.textContent = `Quoted payout break-even: ${be}. This is a mathematical threshold, not a win-rate forecast.`;
+      pbPay.onchange = () => { const g = payoutGate(pbPay.value); pbPayInfo.textContent = g.valid ? `Quoted payout break-even: ${(g.breakeven * 100).toFixed(1)}%. This is not a win-rate forecast.` : g.note; };
+    }
     const L = c.length - 1, adx = P.M15.adx[P.i15[L]], a5 = P.M5.atr, av = a5.slice(-100).reduce((x, y) => x + y, 0) / 100, vr = a5[L] / av;
     lastAtr[sym()] = a5[L];
     const e20 = P.M15.e20[P.i15[L]], e50 = P.M15.e50[P.i15[L]];
