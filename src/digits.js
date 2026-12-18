@@ -8,7 +8,7 @@ import { mountScanner } from "./scanner.js";
 import { mountAlerts } from "./alerts.js";
 import { toast } from "./toast.js";
 import { digitsFromPrices, analyseDigits, verdict, rolling, runStats, expectedRunHist, testRule, proportionTest } from "./digit-engine.js";
-import { strategyDesk, fmtPct, fmtZ, fmtEV } from "./strategy-desk.js";
+import { oracle, scanAll, Ledger, fmtPct, fmtEV, obsFromPrices } from "./oracle.js";
 import { lineChart, equityChart, runChart, fmtP, pc } from "./digit-charts.js";
 import { el, esc, flash, tween, spark, sparkSvg, Tape } from "./live-ui.js";
 
@@ -18,6 +18,7 @@ if (root) { try { init(root); } catch (e) { root.innerHTML = `<div class="card">
 function init(root) {
   const ls = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const cfg = { win: 1000, kind: "ou", barrier: 4, digit: 5, mode: "reversion", k: 3, edge: 5, stratFamily: "ou", stratDigit: 5, payOver: "", payUnder: "", payEven: "", payOdd: "", payMatches: "", payDiffers: "", ...ls("dg_cfg", {}) };
+  cfg.pay = cfg.pay && typeof cfg.pay === "object" ? cfg.pay : {};
   const save = () => localStorage.setItem("dg_cfg", JSON.stringify(cfg));
   const st = { sym: null, prices: [], times: [], pip: null, ready: false, token: 0, started: false, err: "", lastDigits: 0 };
   const trade = { run: false, busy: false, lastT: 0, n: 0, pl: 0, rows: [] };
@@ -68,31 +69,27 @@ function init(root) {
    <section class="card"><div class="ch"><h3>Ticks since last seen</h3><span class="m small">| = average gap</span></div><div class="gaps" id="dg-gaps">${[...Array(10).keys()].map(d => `<div class="gp"><b>${d}</b><div class="tk"><i></i><u></u></div><span>–</span></div>`).join("")}</div><p class="m small">A digit that is "overdue" is not more likely next: each tick is independent in a fair generator.</p></section>
   </div>
   <section class="card" id="dg-alerts"></section>
-  <section class="card strat-desk" id="dg-strat">
-   <div class="ch"><h3>Strategy desk</h3><span class="m small">select a digit · maths + confidence</span></div>
+  <section class="card strat-desk orc" id="dg-strat">
+   <div class="ch"><h3>Oracle</h3><span class="m small">pick a digit · the app does the maths</span></div>
    <div class="ctl strat-ctl">
-     <label>Family
+     <label>Market type
        <select id="dg-sfam">
          <option value="ou">Over / Under</option>
          <option value="eo">Even / Odd</option>
          <option value="md">Matches / Differs</option>
+         <option value="rf">Rise / Fall</option>
        </select>
      </label>
-     <label>Digit / barrier
+     <label id="dg-sdig-l">Digit / barrier
        <div class="pills" id="dg-sdig">${[...Array(10).keys()].map(d => `<button data-d="${d}" class="${d === cfg.stratDigit ? "on" : ""}">${d}</button>`).join("")}</div>
      </label>
    </div>
-   <div class="ctl strat-pay">
-     <label title="Net profit on a 1-unit stake from Deriv quote">Payout Over <input id="dg-pay-over" type="number" step="0.01" min="0" placeholder="e.g. 0.85" value="${cfg.payOver ?? ""}"></label>
-     <label>Under <input id="dg-pay-under" type="number" step="0.01" min="0" placeholder="e.g. 0.85" value="${cfg.payUnder ?? ""}"></label>
-     <label>Even <input id="dg-pay-even" type="number" step="0.01" min="0" value="${cfg.payEven ?? ""}"></label>
-     <label>Odd <input id="dg-pay-odd" type="number" step="0.01" min="0" value="${cfg.payOdd ?? ""}"></label>
-     <label>Matches <input id="dg-pay-matches" type="number" step="0.01" min="0" value="${cfg.payMatches ?? ""}"></label>
-     <label>Differs <input id="dg-pay-differs" type="number" step="0.01" min="0" value="${cfg.payDiffers ?? ""}"></label>
-   </div>
-   <div id="dg-strat-head" class="strat-head"></div>
+   <div id="dg-orc-hero" class="orc-hero"></div>
    <div id="dg-strat-cards" class="strat-cards"></div>
-   <div id="dg-strat-run" class="strat-run m small"></div>
+   <div class="m small orc-payh">Payout (net profit per 1 stake, from your Deriv ticket). Blank = assumed 95% of fair odds.</div>
+   <div class="ctl strat-pay" id="dg-orc-pay"></div>
+   <div id="dg-orc-ledger" class="orc-ledger"></div>
+   <details class="orc-scan" id="dg-orc-scanbox"><summary>Scan every contract (Over/Under, Even/Odd, Matches/Differs, Rise/Fall)</summary><div id="dg-orc-scan" class="m small">Opening…</div></details>
    <p id="dg-strat-note" class="m small strat-note"></p>
   </section>
   <section class="card"><div class="ch"><h3>Rule lab</h3><span class="m small">tests an idea on history only</span></div>
@@ -137,7 +134,7 @@ function init(root) {
   onTick((s, d) => { chipUpd(s, d); if (s !== sym() || !st.started || !st.ready) return;
     if (!addTick(d.price, d.ticks.at(-1).e)) return;
     if (visible()) { paintHero(false); flash($("dg-dig"), d.dir); tape.add(Number(d.price.toFixed(st.dec ?? d.dec ?? 2).slice(-1))); }
-    tradeTick(); schedule(); });
+    tradeTick(); ledgerTick(); schedule(); });
 
   // ---- market strip ----
   const chips = {};
@@ -195,7 +192,7 @@ function init(root) {
     $("dg-runh").textContent = cfg.kind === "eo" ? "even / odd runs" : `over / under ${b} runs`; $("dg-runs").innerHTML = runChart(run.hist, expectedRunHist(n, pz, 12), 12);
     const gm = Math.max(12, ...a.gaps.map(g => g.since), ...a.gaps.map(g => g.avg || 0)); gps.forEach((g, d) => { const x = a.gaps[d]; g.querySelector("i").style.width = Math.min(100, x.since / gm * 100) + "%"; g.querySelector("u").style.left = Math.min(100, (x.avg || 0) / gm * 100) + "%"; g.lastChild.textContent = x.since; });
     drawRule(digits);
-    drawStrategy(digits);
+    drawStrategy(all);
   }
   function drawRule(digits) {
     const k = Math.max(1, Math.min(20, Math.round(cfg.k))), edge = Math.max(0, Math.min(.3, cfg.edge / 100)), r = testRule(digits, { kind: cfg.kind, runLength: k, barrier: cfg.barrier, mode: cfg.mode, edge }), t = proportionTest(r.wins, r.bets, r.expectedRate || .5);
@@ -205,64 +202,85 @@ function init(root) {
   }
 
 
-  function drawStrategy(digits) {
-    const fam = cfg.stratFamily || "ou";
-    const dig = Math.max(0, Math.min(9, Math.round(+cfg.stratDigit || 0)));
-    const payout = {
-      over: cfg.payOver === "" || cfg.payOver == null ? null : +cfg.payOver,
-      under: cfg.payUnder === "" || cfg.payUnder == null ? null : +cfg.payUnder,
-      even: cfg.payEven === "" || cfg.payEven == null ? null : +cfg.payEven,
-      odd: cfg.payOdd === "" || cfg.payOdd == null ? null : +cfg.payOdd,
-      matches: cfg.payMatches === "" || cfg.payMatches == null ? null : +cfg.payMatches,
-      differs: cfg.payDiffers === "" || cfg.payDiffers == null ? null : +cfg.payDiffers,
-    };
-    let desk;
-    try {
-      desk = strategyDesk(digits, { family: fam, digitOrBarrier: dig, payout, runK: cfg.k });
-    } catch (e) {
-      $("dg-strat-head").innerHTML = `<b class="n">Strategy desk error</b>`;
-      $("dg-strat-cards").innerHTML = "";
-      $("dg-strat-run").textContent = "";
-      $("dg-strat-note").textContent = e.message;
-      return;
-    }
-    const toneCls = desk.tone === "good" ? "y" : desk.tone === "warn" ? "w" : "m";
-    $("dg-strat-head").innerHTML = `<div class="strat-title"><b class="${toneCls}">${esc(desk.headline)}</b><span class="m small">${esc(desk.title)} · ${desk.sampleSize.toLocaleString()} ticks</span></div>`;
-    $("dg-strat-cards").innerHTML = desk.cards.map(c => {
-      const st = c.status === "candidate" ? "cand" : c.status === "watch" ? "watch" : "none";
-      const confBar = Math.round(c.confidence);
-      return `<div class="scard ${st}">
-        <div class="sc-h"><b>${esc(c.label)}</b><span class="sc-st">${c.status}</span></div>
+  // ---- Oracle: calibrated next-tick call + live paper ledger ----
+  const ledAll = new Ledger(), ledSig = new Ledger();
+  let orcKey = "", payKey = "", lastScan = 0;
+  const payMap = () => Object.fromEntries(Object.entries(cfg.pay).map(([k, v]) => [k, v === "" || v == null ? null : +v]));
+  const BADGE = { signal: ["TRADE SIGNAL", "y"], watch: ["UNCONFIRMED", "w"], "no-edge": ["NO TRADE", "m"], collecting: ["COLLECTING", "m"], invalid: ["N/A", "m"] };
+  function drawStrategy(all) {
+    const fam = cfg.stratFamily || "ou", dig = Math.max(0, Math.min(9, Math.round(+cfg.stratDigit || 0)));
+    $("dg-sdig-l").hidden = fam === "eo" || fam === "rf";
+    let o;
+    try { o = oracle(all, { family: fam, digit: dig, prices: st.prices, payouts: payMap() }); }
+    catch (e) { $("dg-orc-hero").innerHTML = `<b class="n">Oracle error</b>`; $("dg-strat-note").textContent = e.message; return; }
+    st.orc = o;
+    const key = `${st.sym}|${fam}|${fam === "eo" || fam === "rf" ? "-" : dig}`;
+    if (key !== orcKey) { orcKey = key; ledAll.reset(); ledSig.reset(); }
+    // payout inputs: rebuilt only when the set of contracts changes, so typing is never interrupted
+    const pk = o.cards.map(c => c.id).join(",");
+    if (pk !== payKey) { payKey = pk;
+      $("dg-orc-pay").innerHTML = o.cards.map(c => `<label>${esc(c.label)}<input data-id="${c.id}" type="number" step="0.01" min="0" placeholder="assumed ${c.payout.toFixed(2)}" value="${esc(cfg.pay[c.id] ?? "")}"></label>`).join(""); }
+    const b = o.best;
+    if (!b) { $("dg-orc-hero").innerHTML = `<p class="m small">Pick a different digit: this contract does not exist at that barrier.</p>`; $("dg-strat-cards").innerHTML = ""; return; }
+    const [bt, bc] = BADGE[b.status] || BADGE["no-edge"], sig = b.status === "signal";
+    const evc = b.ev > 0 ? "y" : "n", er = Math.round((b.edgeReality || 0) * 100);
+    const head = sig ? `${b.label} · TRADE` : b.status === "collecting" ? "Collecting ticks…" : "No trade: the maths does not beat the payout";
+    $("dg-orc-hero").className = "orc-hero " + (sig ? "sig" : b.status === "watch" ? "wat" : "non");
+    $("dg-orc-hero").innerHTML = `<div class="orc-top"><span class="orc-badge ${bc}">${bt}</span><span class="m small">${esc(o.cards.map(c => c.label).join(" · "))} · ${o.n.toLocaleString()} ticks</span></div>
+      <div class="orc-call">${esc(head)}</div>
+      <div class="orc-nums">
+        <div><small>Best side</small><b>${esc(b.label)}</b></div>
+        <div><small>Win chance, next tick</small><b>${fmtPct(b.pHat)}</b><span class="m">fair odds ${fmtPct(b.p0)}</span></div>
+        <div><small>Needed to break even</small><b>${fmtPct(b.breakEven)}</b><span class="m">${b.payoutAssumed ? "assumed payout" : "your payout"} +${b.payout.toFixed(2)}</span></div>
+        <div><small>Expected per trade</small><b class="${evc}">${fmtEV(b.ev)}</b><span class="m">of stake</span></div>
+      </div>
+      <div class="orc-ev"><span>Evidence the edge is real <b>${er}%</b></span><div class="sc-bar"><i style="width:${er}%"></i></div><span class="m small">${er >= 95 ? "passes the 95% bar" : "needs 95%+; below that it is indistinguishable from luck"}</span></div>
+      ${b.reasons.length ? `<ul class="sc-why">${b.reasons.slice(0, 3).map(r => `<li>${esc(r)}</li>`).join("")}</ul>` : `<p class="m small">All gates passed: ${esc(b.model?.name || "")} model, corrected p ${b.test.pAdj < .001 ? "<0.001" : b.test.pAdj.toFixed(3)}, holdout replay ${b.policy.bets} bets ${b.policy.pl >= 0 ? "+" : ""}${b.policy.pl.toFixed(1)} stakes.</p>`}`;
+    $("dg-strat-cards").innerHTML = o.cards.map(c => {
+      const cls = c.status === "signal" ? "cand" : c.status === "watch" ? "watch" : "none", conf = Math.round((c.edgeReality || 0) * 100), p = c.policy;
+      return `<div class="scard ${cls}">
+        <div class="sc-h"><b>${esc(c.label)}</b><span class="sc-st">${(BADGE[c.status] || BADGE["no-edge"])[0]}</span></div>
         <div class="sc-grid">
-          <div><span class="m">Observed</span><b>${fmtPct(c.observed)}</b></div>
-          <div><span class="m">Theory</span><b>${fmtPct(c.theory, 0)}</b></div>
-          <div><span class="m">Estimate</span><b>${fmtPct(c.estimate)}</b></div>
-          <div><span class="m">95% CI</span><b>${fmtPct(c.ci.low)}–${fmtPct(c.ci.high)}</b></div>
-          <div><span class="m">z</span><b>${fmtZ(c.z)}</b></div>
-          <div><span class="m">Stability</span><b>${(c.stability * 100).toFixed(0)}%</b></div>
-          <div><span class="m">EV / stake</span><b class="${c.expectedValue > 0 ? "y" : c.expectedValue < 0 ? "n" : ""}">${fmtEV(c.expectedValue)}</b></div>
-          <div><span class="m">Break-even</span><b>${c.breakEven != null ? fmtPct(c.breakEven) : "–"}</b></div>
+          <div><span class="m">Seen in sample</span><b>${fmtPct(c.observed)}</b></div>
+          <div><span class="m">Fair odds</span><b>${fmtPct(c.p0, 0)}</b></div>
+          <div><span class="m">Win chance next</span><b>${fmtPct(c.pHat)}</b></div>
+          <div><span class="m">95% range</span><b>${c.ci ? fmtPct(c.ci.low) + "–" + fmtPct(c.ci.high) : "–"}</b></div>
+          <div><span class="m">Break-even</span><b>${fmtPct(c.breakEven)}</b></div>
+          <div><span class="m">EV / stake</span><b class="${c.ev > 0 ? "y" : c.ev < 0 ? "n" : ""}">${fmtEV(c.ev)}</b></div>
+          <div><span class="m">Model used</span><b class="sm">${esc(c.model?.name || "–")}</b></div>
+          <div><span class="m">Corrected p</span><b>${c.test ? (c.test.pAdj < .001 ? "<0.001" : c.test.pAdj.toFixed(3)) : "–"}</b></div>
         </div>
-        <div class="sc-conf"><span>Confidence ${confBar}</span><div class="sc-bar"><i style="width:${confBar}%"></i></div></div>
-        ${c.reasons.length ? `<ul class="sc-why">${c.reasons.slice(0, 3).map(r => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}
-      </div>`;
-    }).join("");
-    let runTxt = "";
-    if (desk.runInfo) {
-      const r = desk.runInfo;
-      runTxt = `Current ${r.zone} run length: <b>${r.currentLength}</b>${Number.isFinite(r.z) ? ` · runs z ${fmtZ(r.z)}` : ""}. Longest in sample: ${r.longest}.`;
-    }
-    if (desk.digitShare) {
-      const s = desk.digitShare;
-      runTxt += (runTxt ? " · " : "") + `Digit ${s.digit} share ${fmtPct(s.share)} (theory 10%, z ${fmtZ(s.z)}).`;
-    }
-    if (desk.context.gap) {
-      const g = desk.context.gap;
-      runTxt += (runTxt ? " · " : "") + `Ticks since last ${desk.context.digit}: <b>${g.since}</b>${Number.isFinite(g.avg) ? ` (avg gap ${g.avg.toFixed(1)})` : ""}.`;
-    }
-    $("dg-strat-run").innerHTML = runTxt || "—";
-    $("dg-strat-note").textContent = desk.disclaimer;
+        <div class="sc-conf"><span>Evidence real ${conf}%</span><div class="sc-bar"><i style="width:${conf}%"></i></div></div>
+        ${p && p.bets ? `<div class="m small">Replay on unseen ticks: ${p.bets} bets · ${fmtPct(p.hitRate)} hit · ${p.pl >= 0 ? "+" : ""}${p.pl.toFixed(1)} stakes</div>` : ""}
+      </div>`; }).join("");
+    $("dg-strat-note").textContent = "Deriv synthetic digits are built to be random, so the honest answer is usually NO TRADE. The score only turns green when a pattern survives testing on ticks it never saw, after allowing for how many contracts you could pick from. Not financial advice; stakes can be lost.";
+    armLedger(); paintLedger();
   }
+  // current tick outcome in the encoding of the selected family
+  function tickObs(fam) {
+    if (fam === "rf") { const a = st.prices.at(-2), c = st.prices.at(-1); if (a == null || c == null) return null; return c > a ? 1 : c < a ? 0 : 2; }
+    const q = st.prices.at(-1); return q == null ? null : Number(Number(q).toFixed(st.dec ?? 2).slice(-1));
+  }
+  function armLedger() { const o = st.orc, b = o?.best; if (!b || !b.contract || b.status === "collecting" || b.status === "invalid") { ledAll.arm(null); ledSig.arm(null); return; }
+    const call = { label: b.label, win: b.contract.win, pay: b.payout, breakEven: b.breakEven }; ledAll.arm(call); ledSig.arm(b.status === "signal" ? call : null); }
+  function ledgerTick() { if (!visible() || !st.orc) return; const v = tickObs(st.orc.family); if (v == null) return; ledAll.settle(v); ledSig.settle(v); armLedger(); paintLedger(); }
+  function paintLedger() {
+    const box = $("dg-orc-ledger"); if (!box) return;
+    const line = (name, L, empty) => { const s = L.stats(); if (!s.bets) return `<div class="row"><span>${name}</span><span class="m">${empty}</span></div>`;
+      return `<div class="row"><span>${name}</span><span class="${s.pl >= 0 ? "y" : "n"}">${s.bets} bets · hit ${fmtPct(s.hitRate)} (needs ${fmtPct(s.breakEven)}) · ${s.pl >= 0 ? "+" : ""}${s.pl.toFixed(2)} stakes${s.beaten ? " · beats break-even" : ""}</span></div>`; };
+    box.innerHTML = `<div class="ch"><h3>Live paper test</h3><span class="m small">virtual stakes while this page is open · nothing is traded</span></div>
+      ${line("Follow top pick every tick", ledAll, "waiting for the next tick")}${line("Follow signals only", ledSig, "no signal has fired yet")}
+      <p class="m small">This is the honest scoreboard: if the call really had an edge, hit rate would climb above the break-even figure over a few hundred bets.</p>`;
+  }
+  function paintScan(all) {
+    const box = $("dg-orc-scan"); if (!box) return; lastScan = Date.now(); let r;
+    try { r = scanAll(all, st.prices, payMap()); } catch (e) { box.textContent = e.message; return; }
+    box.innerHTML = `<p class="m small">${r.tests} contracts tested at once (${r.signals} signal${r.signals === 1 ? "" : "s"}). With that many tries, a few look good by luck alone, so every p-value below is already corrected for ${r.tests} tries.</p>
+      <div class="orc-tbl"><div class="orc-tr h"><span>Contract</span><span>Win next</span><span>Break-even</span><span>EV</span><span>p (corrected)</span><span>Status</span></div>${r.rows.slice(0, 8).map(x => `<div class="orc-tr"><span>${esc(x.label)}</span><span>${fmtPct(x.pHat)}</span><span>${fmtPct(x.breakEven)}</span><span class="${x.ev > 0 ? "y" : "n"}">${fmtEV(x.ev)}</span><span>${x.test ? (x.test.pAdj < .001 ? "<0.001" : x.test.pAdj.toFixed(3)) : "–"}</span><span>${(BADGE[x.status] || BADGE["no-edge"])[0]}</span></div>`).join("")}</div>`;
+  }
+  $("dg-orc-pay").addEventListener("change", e => { const i = e.target.closest("input[data-id]"); if (!i) return; cfg.pay[i.dataset.id] = i.value; save(); stats(); });
+  $("dg-orc-scanbox").addEventListener("toggle", () => { if ($("dg-orc-scanbox").open) paintScan(decoded().digits); });
+  setInterval(() => { if (visible() && $("dg-orc-scanbox")?.open && Date.now() - lastScan > 20000) paintScan(decoded().digits); }, 5000);
 
   // ---- demo trading (unchanged behaviour: demo only, via Supabase function) ----
   function signalNow() { const d = decoded().digits, k = Math.max(1, Math.round(cfg.k)), b = cfg.barrier; if (d.length < k + 2) return null;
@@ -300,10 +318,6 @@ function init(root) {
   $("dg-sfam").value = cfg.stratFamily || "ou";
   $("dg-sfam").onchange = () => { cfg.stratFamily = $("dg-sfam").value; save(); stats(); };
   $("dg-sdig").onclick = e => { const b = e.target.closest("button"); if (!b) return; cfg.stratDigit = +b.dataset.d; save(); $("dg-sdig").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); stats(); };
-  const payBind = (id, key) => { $(id).onchange = () => { cfg[key] = $(id).value; save(); stats(); }; };
-  payBind("dg-pay-over", "payOver"); payBind("dg-pay-under", "payUnder");
-  payBind("dg-pay-even", "payEven"); payBind("dg-pay-odd", "payOdd");
-  payBind("dg-pay-matches", "payMatches"); payBind("dg-pay-differs", "payDiffers");
 
   $("dg-mode").onchange = () => { cfg.mode = $("dg-mode").value; save(); stats(); };
   symEl().addEventListener("change", () => { markChip(); if (st.started) load(); });
